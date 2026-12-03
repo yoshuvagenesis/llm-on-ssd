@@ -1,6 +1,6 @@
 # V0.8 — changes beyond the v0.7 release
 
-Tracked on git branch `v0.8` (commit `51b9296`). The actual code lives in its normal place
+Released as commit `4aae034` on `main` (an earlier version of this note named a `v0.8` branch that was not kept). The actual code lives in its normal place
 (`engine/`, `docs/`) — this file is the record of what changed and why, and what was
 verified on this server.
 
@@ -96,3 +96,5 @@ are solid either way.
   MX550's 2GB VRAM is smaller than the 3.28GB expert cache already held in RAM — a GPU
   can't reduce SSD reads if it can't even hold as much as RAM already does. Revisit only if
   the SSD-latency bottleneck itself is addressed first (faster drive, deeper cache).
+
+Later work (GPTQ packs, saved conversations, fixes) is recorded in [../V0.9.1/CHANGELOG.md](../V0.9.1/CHANGELOG.md).

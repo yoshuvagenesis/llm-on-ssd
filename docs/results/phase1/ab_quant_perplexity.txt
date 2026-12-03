@@ -1,0 +1,5 @@
+A/B of --quant on Qwen3.6-35B-A3B, 4-bit experts + 4-bit dense (q4b), Sun Nov 29 12:30:57 PM UTC 2026
+perplexity on trace/corpus.txt, first 4096 tokens, engine kernels: default
+absmax: perplexity 3.286 over 4095 tokens of /Applications/LLM on SSD/trace/corpus.txt (747 s)
+search: perplexity 3.260 over 4095 tokens of /Applications/LLM on SSD/trace/corpus.txt (756 s)
+done Sun Nov 29 01:22:04 PM UTC 2026

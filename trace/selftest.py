@@ -26,11 +26,11 @@ CFG = dict(hidden_size=64, num_hidden_layers=4, num_attention_heads=4, num_key_v
            tie_word_embeddings=False, model_type="qwen3_moe")
 
 
-def build(d, rng):
+def build(d, rng, scale=0.15):
     c = CFG
     H, nh, nkv, hd = c["hidden_size"], c["num_attention_heads"], c["num_key_value_heads"], c["head_dim"]
     E, F, V = c["num_experts"], c["moe_intermediate_size"], c["vocab_size"]
-    n = lambda *s: (rng.standard_normal(s) * 0.15).astype(np.float32)
+    n = lambda *s: (rng.standard_normal(s) * scale).astype(np.float32)
     one = lambda k: (1.0 + 0.1 * rng.standard_normal(k)).astype(np.float32)
     t = {"model.embed_tokens.weight": n(V, H), "model.norm.weight": one(H), "lm_head.weight": n(V, H)}
     for l in range(c["num_hidden_layers"]):

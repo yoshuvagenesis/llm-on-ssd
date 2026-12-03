@@ -17,3 +17,20 @@ prompt*.txt
 *_results.txt
 !docs/results/*.txt
 .DS_Store
+
+# scratch space for builds and test runs (kept inside the project folder)
+work/
+models/
+logs/
+
+# the local monitoring page used while developing with Claude Code (tied to one machine's hook setup): not part of the project
+live/
+
+# activation dumps for the quantizer calibration (8 GB, regenerable with calib/build_calib.py and --dump-acts)
+calib/acts/
+
+# the staged Hugging Face upload (links to 42 GB of packs): published on Hugging Face, not in git
+release/qwen3.6-35b-a3b/
+
+# built by scripts/make_n5105_test_bundle.sh (about 130 KB)
+release/n5105-test-bundle.tar.gz

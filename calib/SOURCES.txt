@@ -1,0 +1,9 @@
+seq0: models/Qwen3.6-35B-A3B/README.md, tokens 1500..2524 of 25432
+seq1: models/Qwen3.6-35B-A3B/README.md, tokens 6500..7524 of 25432
+seq2: docs/HOW_IT_WORKS.md, tokens 0..1024 of 2977
+seq3: docs/RESULTS.md, tokens 0..1024 of 4243
+seq4: engine/src/server.rs, tokens 600..1624 of 10137
+seq5: engine/src/model.rs, tokens 1500..2524 of 12538
+seq6: engine/tools/convert.py, tokens 0..1024 of 6121
+seq7: README.md, tokens 0..1024 of 3170
+Not used: trace/corpus.txt (evaluation text).

@@ -1,0 +1,7 @@
+Perplexity on the last 24,000 characters of trace/corpus.txt (first 4096 tokens of that slice), AVX2 kernels, Sun Nov 29 05:46:53 PM UTC 2026
+d4-search: perplexity 3.351 over 4095 tokens of /Applications/LLM on SSD/work/corpus_tail.txt (733 s)
+d4-q8attn: perplexity 3.319 over 4095 tokens of /Applications/LLM on SSD/work/corpus_tail.txt (772 s)
+d4-q8shared: perplexity 3.329 over 4095 tokens of /Applications/LLM on SSD/work/corpus_tail.txt (732 s)
+d4-q8delta: perplexity 3.267 over 4095 tokens of /Applications/LLM on SSD/work/corpus_tail.txt (846 s)
+d8-search: no result
+done Sun Nov 29 06:40:33 PM UTC 2026

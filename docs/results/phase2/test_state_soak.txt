@@ -1,0 +1,11 @@
+===== Qwen3-MoE
+   OK  31 requests over 5 interleaved conversations and 1 restarts: every answer equals the one-conversation-alone reference
+   OK  saved conversations were actually used (restores happened)
+   OK  the size limit held (5 files, 2.33 MB, limit 3 MB)
+   OK  no temporary files left behind
+===== Qwen3.5/3.6-MoE (DeltaNet)
+   OK  31 requests over 5 interleaved conversations and 1 restarts: every answer equals the one-conversation-alone reference
+   OK  saved conversations were actually used (restores happened)
+   OK  the size limit held (4 files, 2.83 MB, limit 3 MB)
+   OK  no temporary files left behind
+STATE SOAK TEST PASSED

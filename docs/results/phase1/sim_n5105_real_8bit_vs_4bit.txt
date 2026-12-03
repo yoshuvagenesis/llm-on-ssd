@@ -1,0 +1,39 @@
+Real Qwen3.6-35B-A3B, 4 efficiency cores (taskset 4-7), SSE-only kernels, SSD limited to 890 MB/s, RAM cap 4.5 GB (+0.4 hard limit), heat guard off
+512-token prompt from trace/corpus.txt, 128 generated tokens, cold cache, Sun Nov 29 01:54:28 PM UTC 2026
+
+== run 1: d8 (8-bit attention/DeltaNet/head)
+RAM (cap 4.5 GB): dense weights 2.26 + expert cache 1.37 (with huge pages) + conversation memory for 16384 tokens 0.47 + other 0.40 = 4.50 GB | expert block 1.77 MB | SSD reads: direct (no OS cache)
+heat guard: pause above CPU 0C / SSD 0C (1 CPU, 1 SSD sensors)
+prefill: 512 tokens in 85.65s (5.98 tok/s) | decode: 128 tokens in 43.06s (2.95 tok/s)
+decode per token: SSD read 300 MB (0.89 GB/s over the decode time)
+decode time per token: attention 112 ms, experts 177 ms (of which waiting for SSD ~124 ms), routers 21.1 ms, output head 27 ms
+expert blocks used: 48070 | from cache 50.2% | guessed, arrived in time 40.9% | still being read when needed 8.9% | not predicted at all 10.5%
+heat: peak CPU 95C, peak SSD 67C, paused 0.0s
+
+== run 1: d4 (4-bit attention/DeltaNet/head)
+RAM (cap 4.5 GB): dense weights 1.18 + expert cache 2.45 (with huge pages) + conversation memory for 16384 tokens 0.47 + other 0.40 = 4.50 GB | expert block 1.77 MB | SSD reads: direct (no OS cache)
+heat guard: pause above CPU 0C / SSD 0C (1 CPU, 1 SSD sensors)
+prefill: 512 tokens in 73.73s (6.94 tok/s) | decode: 128 tokens in 35.78s (3.55 tok/s)
+decode per token: SSD read 250 MB (0.89 GB/s over the decode time)
+decode time per token: attention 77 ms, experts 165 ms (of which waiting for SSD ~111 ms), routers 22.5 ms, output head 16 ms
+expert blocks used: 48086 | from cache 56.4% | guessed, arrived in time 35.7% | still being read when needed 7.9% | not predicted at all 9.1%
+heat: peak CPU 87C, peak SSD 65C, paused 0.0s
+
+== run 2: d8 (8-bit attention/DeltaNet/head)
+RAM (cap 4.5 GB): dense weights 2.26 + expert cache 1.37 (with huge pages) + conversation memory for 16384 tokens 0.47 + other 0.40 = 4.50 GB | expert block 1.77 MB | SSD reads: direct (no OS cache)
+heat guard: pause above CPU 0C / SSD 0C (1 CPU, 1 SSD sensors)
+prefill: 512 tokens in 86.55s (5.92 tok/s) | decode: 128 tokens in 43.11s (2.95 tok/s)
+decode per token: SSD read 300 MB (0.88 GB/s over the decode time)
+decode time per token: attention 111 ms, experts 178 ms (of which waiting for SSD ~126 ms), routers 21.1 ms, output head 27 ms
+expert blocks used: 48070 | from cache 50.3% | guessed, arrived in time 40.8% | still being read when needed 9.0% | not predicted at all 10.5%
+heat: peak CPU 86C, peak SSD 65C, paused 0.0s
+
+== run 2: d4 (4-bit attention/DeltaNet/head)
+RAM (cap 4.5 GB): dense weights 1.18 + expert cache 2.45 (with huge pages) + conversation memory for 16384 tokens 0.47 + other 0.40 = 4.50 GB | expert block 1.77 MB | SSD reads: direct (no OS cache)
+heat guard: pause above CPU 0C / SSD 0C (1 CPU, 1 SSD sensors)
+prefill: 512 tokens in 72.75s (7.04 tok/s) | decode: 128 tokens in 35.74s (3.55 tok/s)
+decode per token: SSD read 250 MB (0.89 GB/s over the decode time)
+decode time per token: attention 78 ms, experts 163 ms (of which waiting for SSD ~109 ms), routers 22.7 ms, output head 16 ms
+expert blocks used: 48086 | from cache 56.4% | guessed, arrived in time 35.7% | still being read when needed 7.9% | not predicted at all 9.1%
+heat: peak CPU 87C, peak SSD 65C, paused 0.0s
+finished Sun Nov 29 02:02:35 PM UTC 2026

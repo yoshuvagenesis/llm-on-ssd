@@ -1,0 +1,16 @@
+Coming back to a conversation on the real Qwen3.6-35B-A3B fast pack, 2026-11-30 16:54; 3 runs each; RAM cap 4.5 GB,
+12 threads, AVX2, this machine (not an N5105). A1/B1: two different ~1,600-token messages; A2: back to A with its answer and a short follow-up.
+run 1 without  A1 read 1563 tokens in 190 s | A2: first word after 207.2 s, read 1603 tokens, reused 0, restored None | state file(s) [] MB | peak memory 4071 MB | saves/restores 0/0
+run 1 with     A1 read 1563 tokens in 202 s | A2: first word after 3.4 s, read 25 tokens, reused 1578, restored (1578.0, 141.0) | state file(s) [164, 164] MB | peak memory 4075 MB | saves/restores 2/1
+run 2 without  A1 read 1563 tokens in 202 s | A2: first word after 210.5 s, read 1603 tokens, reused 0, restored None | state file(s) [] MB | peak memory 4071 MB | saves/restores 0/0
+run 2 with     A1 read 1563 tokens in 201 s | A2: first word after 3.9 s, read 25 tokens, reused 1578, restored (1578.0, 123.0) | state file(s) [164, 164] MB | peak memory 4076 MB | saves/restores 2/1
+run 3 without  A1 read 1563 tokens in 199 s | A2: first word after 205.2 s, read 1603 tokens, reused 0, restored None | state file(s) [] MB | peak memory 4071 MB | saves/restores 0/0
+run 3 with     A1 read 1563 tokens in 200 s | A2: first word after 3.9 s, read 25 tokens, reused 1578, restored (1578.0, 94.0) | state file(s) [164, 164] MB | peak memory 4076 MB | saves/restores 2/1
+
+A2 time to first word, without state: 207.2, 210.5, 205.2 s  (median 207.2 s)
+A2 time to first word, with    state: 3.4, 3.9, 3.9 s  (median 3.9 s)
+answers identical across all completed runs, with and without saved state: True
+A2 answer: 'This text is a fragment of an HTML table displaying performance scores for various benchmarks,'
+peak memory of the server with saved state: 4076 MB (plan cap 4500 MB)
+peak memory of the server without saved state: 4071 MB (plan cap 4500 MB)
+done 17:46

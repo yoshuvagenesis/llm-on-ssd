@@ -1,0 +1,70 @@
+== qwen3, dense q8
+   OK  qwen3 dense q8 kernels default: state file is private (0600) and no temporary file is left
+   OK  qwen3 dense q8 kernels default: load then read P2 (prompt batch 512) is byte-identical to reading P1+P2 in one go
+   OK  qwen3 dense q8 kernels default: load then read P2 (prompt batch 8) is byte-identical to reading P1+P2 in one go
+   OK  qwen3 dense q8 kernels default: load, go back to 36 (the model kept 36) and read on is byte-identical
+   OK  qwen3 dense q8 kernels default: load, go back to 20 (the model kept 20) and read on is byte-identical
+   OK  qwen3 dense q8 kernels default: a damaged byte is refused
+   OK  qwen3 dense q8 kernels default: a truncated file is refused
+   OK  qwen3 dense q8 kernels default: garbage is refused
+   OK  qwen3 dense q8 kernels default: the two packs have the same size (so only their content tells them apart)
+   OK  qwen3 dense q8 kernels default: a state saved with another pack of the same shape and size is refused
+   OK  qwen3 dense q8 kernels default: a state saved with other kernels is refused
+== qwen3, dense q4b
+   OK  qwen3 dense q4b kernels default: state file is private (0600) and no temporary file is left
+   OK  qwen3 dense q4b kernels default: load then read P2 (prompt batch 512) is byte-identical to reading P1+P2 in one go
+   OK  qwen3 dense q4b kernels default: load then read P2 (prompt batch 8) is byte-identical to reading P1+P2 in one go
+   OK  qwen3 dense q4b kernels default: load, go back to 36 (the model kept 36) and read on is byte-identical
+   OK  qwen3 dense q4b kernels default: load, go back to 20 (the model kept 20) and read on is byte-identical
+   OK  qwen3 dense q4b kernels default: a damaged byte is refused
+   OK  qwen3 dense q4b kernels default: a truncated file is refused
+   OK  qwen3 dense q4b kernels default: garbage is refused
+   OK  qwen3 dense q4b kernels default: the two packs have the same size (so only their content tells them apart)
+   OK  qwen3 dense q4b kernels default: a state saved with another pack of the same shape and size is refused
+   OK  qwen3 dense q4b kernels default: a state saved with other kernels is refused
+== qwen35, dense q8
+   OK  qwen35 dense q8 kernels default: state file is private (0600) and no temporary file is left
+   OK  qwen35 dense q8 kernels default: load then read P2 (prompt batch 512) is byte-identical to reading P1+P2 in one go
+   OK  qwen35 dense q8 kernels default: load then read P2 (prompt batch 8) is byte-identical to reading P1+P2 in one go
+   OK  qwen35 dense q8 kernels default: load, go back to 36 (the model kept 36) and read on is byte-identical
+   OK  qwen35 dense q8 kernels default: load, go back to 20 (the model kept 0) and read on is byte-identical
+   OK  qwen35 dense q8 kernels default: a damaged byte is refused
+   OK  qwen35 dense q8 kernels default: a truncated file is refused
+   OK  qwen35 dense q8 kernels default: garbage is refused
+   OK  qwen35 dense q8 kernels default: the two packs have the same size (so only their content tells them apart)
+   OK  qwen35 dense q8 kernels default: a state saved with another pack of the same shape and size is refused
+   OK  qwen35 dense q8 kernels default: a state saved with other kernels is refused
+== qwen35, dense q4b
+   OK  qwen35 dense q4b kernels default: state file is private (0600) and no temporary file is left
+   OK  qwen35 dense q4b kernels default: load then read P2 (prompt batch 512) is byte-identical to reading P1+P2 in one go
+   OK  qwen35 dense q4b kernels default: load then read P2 (prompt batch 8) is byte-identical to reading P1+P2 in one go
+   OK  qwen35 dense q4b kernels default: load, go back to 36 (the model kept 36) and read on is byte-identical
+   OK  qwen35 dense q4b kernels default: load, go back to 20 (the model kept 0) and read on is byte-identical
+   OK  qwen35 dense q4b kernels default: a damaged byte is refused
+   OK  qwen35 dense q4b kernels default: a truncated file is refused
+   OK  qwen35 dense q4b kernels default: garbage is refused
+   OK  qwen35 dense q4b kernels default: the two packs have the same size (so only their content tells them apart)
+   OK  qwen35 dense q4b kernels default: a state saved with another pack of the same shape and size is refused
+   OK  qwen35 dense q4b kernels default: a state saved with other kernels is refused
+== SSE kernels
+   OK  qwen35 dense q4b kernels sse: state file is private (0600) and no temporary file is left
+   OK  qwen35 dense q4b kernels sse: load then read P2 (prompt batch 512) is byte-identical to reading P1+P2 in one go
+   OK  qwen35 dense q4b kernels sse: load then read P2 (prompt batch 8) is byte-identical to reading P1+P2 in one go
+   OK  qwen35 dense q4b kernels sse: load, go back to 36 (the model kept 36) and read on is byte-identical
+   OK  qwen35 dense q4b kernels sse: load, go back to 20 (the model kept 0) and read on is byte-identical
+   OK  qwen35 dense q4b kernels sse: a damaged byte is refused
+   OK  qwen35 dense q4b kernels sse: a truncated file is refused
+   OK  qwen35 dense q4b kernels sse: garbage is refused
+   OK  qwen35 dense q4b kernels sse: the two packs have the same size (so only their content tells them apart)
+   OK  qwen35 dense q4b kernels sse: a state saved with another pack of the same shape and size is refused
+   OK  qwen3 dense q8 kernels sse: state file is private (0600) and no temporary file is left
+   OK  qwen3 dense q8 kernels sse: load then read P2 (prompt batch 512) is byte-identical to reading P1+P2 in one go
+   OK  qwen3 dense q8 kernels sse: load then read P2 (prompt batch 8) is byte-identical to reading P1+P2 in one go
+   OK  qwen3 dense q8 kernels sse: load, go back to 36 (the model kept 36) and read on is byte-identical
+   OK  qwen3 dense q8 kernels sse: load, go back to 20 (the model kept 20) and read on is byte-identical
+   OK  qwen3 dense q8 kernels sse: a damaged byte is refused
+   OK  qwen3 dense q8 kernels sse: a truncated file is refused
+   OK  qwen3 dense q8 kernels sse: garbage is refused
+   OK  qwen3 dense q8 kernels sse: the two packs have the same size (so only their content tells them apart)
+   OK  qwen3 dense q8 kernels sse: a state saved with another pack of the same shape and size is refused
+STATE TEST PASSED

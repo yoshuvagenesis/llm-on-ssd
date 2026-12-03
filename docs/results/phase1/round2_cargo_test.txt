@@ -1,0 +1,4 @@
+test server::tests::presence_penalty_ignores_ids_outside_the_vocabulary_and_empty_state ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

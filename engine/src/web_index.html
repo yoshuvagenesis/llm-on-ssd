@@ -213,6 +213,9 @@ function handleLine(line, answer) {
   } else if (line.startsWith(": reading ")) {
     const [d, t, reused] = line.slice(10).split(" ").map(Number);
     setStatus(t <= 1 ? "Starting…" : "Reading the conversation… " + d + " / " + t + (reused ? " (" + reused + " remembered)" : ""));
+  } else if (line.startsWith(": restored ")) {
+    const [t, ms] = line.slice(11).split(" ").map(Number);
+    setStatus("Picked this conversation up from disk (" + t + " tokens, " + Math.round(ms) + " ms)");
   } else if (line.startsWith(": dropped ")) {
     chat.splice(chat.length - 1, 0, { role: "note", content: "The conversation got long, so the oldest messages were left out." });
   } else if (line.startsWith("data: ")) {

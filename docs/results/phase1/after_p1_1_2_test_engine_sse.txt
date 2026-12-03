@@ -1,0 +1,163 @@
+===== Qwen3-MoE: experts q4b, attention/output head q8
+1) engine vs independent reference (teacher-forced on the engine's own output)
+   OK  threads 1: 20 steps, exact (<1e-5) for the first 20, max error 1.5e-06, same next token 100%
+   OK  threads 4: 20 steps, exact (<1e-5) for the first 20, max error 1.5e-06, same next token 100%
+   (after the first int8 rounding flip, small differences carry forward; see README)
+2) cache / prefetch / I/O / thread settings must give bit-identical results
+   OK  big cache, 4 threads           from cache 77.6%
+        SSD: 61 reads, 0.00 GB, 0.29 GB/s per read thread while reading | guesses 48: used 73%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  1 compute thread               from cache 77.6%
+        SSD: 61 reads, 0.00 GB, 0.35 GB/s per read thread while reading | guesses 48: used 73%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  strict: no cache               from cache 68.7%
+        SSD: 157 reads, 0.00 GB, 0.98 GB/s per read thread while reading | guesses 133: used 32%, withdrawn 0%, dropped late 0% | evictions 117 (forced 4) | cache in use 0.00 GB
+   OK  tiny cache, 1 io thread        from cache 61.2%
+        SSD: 177 reads, 0.00 GB, 5.39 GB/s per read thread while reading | guesses 144: used 35%, withdrawn 0%, dropped late 0% | evictions 140 (forced 0) | cache in use 0.00 GB
+   OK  no prefetch                    from cache 77.6%
+        SSD: 48 reads, 0.00 GB, 0.29 GB/s per read thread while reading | guesses 0: used 0%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  lookahead 3, buffered reads    from cache 77.6%
+        SSD: 61 reads, 0.00 GB, 0.32 GB/s per read thread while reading | guesses 48: used 73%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  reads spread over a mirror copy from cache 77.6%
+        SSD: 61 reads, 0.00 GB, 0.34 GB/s per read thread while reading | guesses 48: used 73%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  prompt token by token          from cache 85.0%
+        SSD: 61 reads, 0.00 GB, 0.28 GB/s per read thread while reading | guesses 48: used 73%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  prompt in batches of 4         from cache 80.8%
+        SSD: 61 reads, 0.00 GB, 0.30 GB/s per read thread while reading | guesses 48: used 73%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  lookahead 1, wide guesses      from cache 77.6%
+        SSD: 61 reads, 0.00 GB, 0.34 GB/s per read thread while reading | guesses 48: used 73%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  second prediction (--refine), tiny cache from cache 67.3%
+        SSD: 191 reads, 0.00 GB, 0.98 GB/s per read thread while reading | guesses 170: used 29%, withdrawn 0%, dropped late 0% | evictions 151 (forced 4) | cache in use 0.00 GB
+   OK  second prediction, token by token, 1 io thread from cache 85.0%
+        SSD: 61 reads, 0.00 GB, 2.23 GB/s per read thread while reading | guesses 48: used 73%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  RAM cap and short context      from cache 77.6%
+        SSD: 61 reads, 0.00 GB, 0.37 GB/s per read thread while reading | guesses 48: used 73%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+===== Qwen3-MoE: experts q4, attention/output head q8
+1) engine vs independent reference (teacher-forced on the engine's own output)
+   OK  threads 1: 20 steps, exact (<1e-5) for the first 20, max error 1.5e-06, same next token 100%
+   OK  threads 4: 20 steps, exact (<1e-5) for the first 20, max error 1.5e-06, same next token 100%
+   (after the first int8 rounding flip, small differences carry forward; see README)
+2) cache / prefetch / I/O / thread settings must give bit-identical results
+   OK  big cache, 4 threads           from cache 77.6%
+        SSD: 61 reads, 0.00 GB, 0.32 GB/s per read thread while reading | guesses 48: used 73%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  1 compute thread               from cache 77.6%
+        SSD: 61 reads, 0.00 GB, 0.34 GB/s per read thread while reading | guesses 48: used 73%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  strict: no cache               from cache 68.7%
+        SSD: 164 reads, 0.00 GB, 0.86 GB/s per read thread while reading | guesses 140: used 31%, withdrawn 0%, dropped late 0% | evictions 124 (forced 4) | cache in use 0.00 GB
+   OK  tiny cache, 1 io thread        from cache 60.7%
+        SSD: 181 reads, 0.00 GB, 5.40 GB/s per read thread while reading | guesses 149: used 35%, withdrawn 0%, dropped late 0% | evictions 144 (forced 1) | cache in use 0.00 GB
+   OK  no prefetch                    from cache 77.6%
+        SSD: 48 reads, 0.00 GB, 0.31 GB/s per read thread while reading | guesses 0: used 0%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  lookahead 3, buffered reads    from cache 77.6%
+        SSD: 61 reads, 0.00 GB, 0.30 GB/s per read thread while reading | guesses 48: used 73%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  reads spread over a mirror copy from cache 77.6%
+        SSD: 61 reads, 0.00 GB, 0.25 GB/s per read thread while reading | guesses 48: used 73%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  prompt token by token          from cache 85.0%
+        SSD: 61 reads, 0.00 GB, 0.29 GB/s per read thread while reading | guesses 48: used 73%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  prompt in batches of 4         from cache 80.8%
+        SSD: 61 reads, 0.00 GB, 0.26 GB/s per read thread while reading | guesses 48: used 73%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  lookahead 1, wide guesses      from cache 77.6%
+        SSD: 61 reads, 0.00 GB, 0.30 GB/s per read thread while reading | guesses 48: used 73%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  second prediction (--refine), tiny cache from cache 67.3%
+        SSD: 188 reads, 0.00 GB, 0.83 GB/s per read thread while reading | guesses 167: used 29%, withdrawn 0%, dropped late 0% | evictions 148 (forced 3) | cache in use 0.00 GB
+   OK  second prediction, token by token, 1 io thread from cache 85.0%
+        SSD: 61 reads, 0.00 GB, 2.79 GB/s per read thread while reading | guesses 49: used 71%, withdrawn 2%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  RAM cap and short context      from cache 77.6%
+        SSD: 61 reads, 0.00 GB, 0.34 GB/s per read thread while reading | guesses 48: used 73%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+===== Qwen3-MoE: experts q4b, attention/output head q4b
+1) engine vs independent reference (teacher-forced on the engine's own output)
+   OK  threads 1: 20 steps, exact (<1e-5) for the first 18, max error 1.8e-03, same next token 100%
+   OK  threads 4: 20 steps, exact (<1e-5) for the first 18, max error 1.8e-03, same next token 100%
+   (after the first int8 rounding flip, small differences carry forward; see README)
+2) cache / prefetch / I/O / thread settings must give bit-identical results
+   OK  big cache, 4 threads           from cache 78.8%
+        SSD: 59 reads, 0.00 GB, 0.31 GB/s per read thread while reading | guesses 47: used 70%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  1 compute thread               from cache 78.8%
+        SSD: 59 reads, 0.00 GB, 0.35 GB/s per read thread while reading | guesses 47: used 70%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  strict: no cache               from cache 70.3%
+        SSD: 139 reads, 0.00 GB, 0.94 GB/s per read thread while reading | guesses 115: used 34%, withdrawn 0%, dropped late 0% | evictions 99 (forced 2) | cache in use 0.00 GB
+   OK  tiny cache, 1 io thread        from cache 62.3%
+        SSD: 174 reads, 0.00 GB, 3.52 GB/s per read thread while reading | guesses 145: used 35%, withdrawn 0%, dropped late 0% | evictions 137 (forced 1) | cache in use 0.00 GB
+   OK  no prefetch                    from cache 78.8%
+        SSD: 45 reads, 0.00 GB, 0.29 GB/s per read thread while reading | guesses 0: used 0%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  lookahead 3, buffered reads    from cache 78.8%
+        SSD: 59 reads, 0.00 GB, 0.25 GB/s per read thread while reading | guesses 47: used 70%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  reads spread over a mirror copy from cache 78.8%
+        SSD: 59 reads, 0.00 GB, 0.29 GB/s per read thread while reading | guesses 47: used 70%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  prompt token by token          from cache 85.9%
+        SSD: 59 reads, 0.00 GB, 0.28 GB/s per read thread while reading | guesses 46: used 70%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  prompt in batches of 4         from cache 82.1%
+        SSD: 59 reads, 0.00 GB, 0.28 GB/s per read thread while reading | guesses 47: used 70%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  lookahead 1, wide guesses      from cache 78.8%
+        SSD: 60 reads, 0.00 GB, 0.29 GB/s per read thread while reading | guesses 48: used 69%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  second prediction (--refine), tiny cache from cache 68.9%
+        SSD: 179 reads, 0.00 GB, 0.98 GB/s per read thread while reading | guesses 156: used 28%, withdrawn 0%, dropped late 0% | evictions 139 (forced 3) | cache in use 0.00 GB
+   OK  second prediction, token by token, 1 io thread from cache 85.9%
+        SSD: 60 reads, 0.00 GB, 2.29 GB/s per read thread while reading | guesses 48: used 67%, withdrawn 2%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  RAM cap and short context      from cache 78.8%
+        SSD: 59 reads, 0.00 GB, 0.37 GB/s per read thread while reading | guesses 47: used 70%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+===== Qwen3.5/3.6-MoE (DeltaNet + gated attention + shared expert): experts q4b, dense q8
+1) engine vs independent reference (teacher-forced on the engine's own output)
+   OK  threads 1: 20 steps, exact (<1e-5) for the first 5, max error 2.3e-02, same next token 95%
+   OK  threads 4: 20 steps, exact (<1e-5) for the first 5, max error 2.3e-02, same next token 95%
+   (after the first int8 rounding flip, small differences carry forward; see README)
+2) cache / prefetch / I/O / thread settings must give bit-identical results
+   OK  big cache, 4 threads           from cache 72.9%
+        SSD: 128 reads, 0.00 GB, 0.65 GB/s per read thread while reading | guesses 112: used 99%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  1 compute thread               from cache 72.9%
+        SSD: 128 reads, 0.00 GB, 0.61 GB/s per read thread while reading | guesses 112: used 99%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  strict: no cache               from cache 6.2%
+        SSD: 779 reads, 0.01 GB, 3.20 GB/s per read thread while reading | guesses 654: used 48%, withdrawn 0%, dropped late 0% | evictions 739 (forced 34) | cache in use 0.00 GB
+   OK  tiny cache, 1 io thread        from cache 1.1%
+        SSD: 840 reads, 0.01 GB, 7.40 GB/s per read thread while reading | guesses 698: used 46%, withdrawn 0%, dropped late 0% | evictions 803 (forced 48) | cache in use 0.00 GB
+   OK  no prefetch                    from cache 72.9%
+        SSD: 127 reads, 0.00 GB, 0.50 GB/s per read thread while reading | guesses 0: used 0%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  lookahead 3, buffered reads    from cache 72.9%
+        SSD: 128 reads, 0.00 GB, 0.48 GB/s per read thread while reading | guesses 112: used 99%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  reads spread over a mirror copy from cache 72.9%
+        SSD: 128 reads, 0.00 GB, 0.56 GB/s per read thread while reading | guesses 112: used 99%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  prompt token by token          from cache 80.2%
+        SSD: 128 reads, 0.00 GB, 0.61 GB/s per read thread while reading | guesses 109: used 99%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  prompt in batches of 4         from cache 77.2%
+        SSD: 128 reads, 0.00 GB, 0.52 GB/s per read thread while reading | guesses 112: used 99%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  lookahead 1, wide guesses      from cache 72.9%
+        SSD: 128 reads, 0.00 GB, 0.66 GB/s per read thread while reading | guesses 112: used 99%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  second prediction (--refine), tiny cache from cache 2.8%
+        SSD: 898 reads, 0.01 GB, 2.90 GB/s per read thread while reading | guesses 813: used 46%, withdrawn 0%, dropped late 0% | evictions 858 (forced 34) | cache in use 0.00 GB
+   OK  second prediction, token by token, 1 io thread from cache 80.2%
+        SSD: 128 reads, 0.00 GB, 3.75 GB/s per read thread while reading | guesses 113: used 98%, withdrawn 1%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  RAM cap and short context      from cache 72.9%
+        SSD: 128 reads, 0.00 GB, 0.66 GB/s per read thread while reading | guesses 112: used 99%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+===== Qwen3.5/3.6-MoE (DeltaNet + gated attention + shared expert): experts q4b, dense q4b
+1) engine vs independent reference (teacher-forced on the engine's own output)
+   OK  threads 1: 20 steps, exact (<1e-5) for the first 20, max error 1.1e-06, same next token 100%
+   OK  threads 4: 20 steps, exact (<1e-5) for the first 20, max error 1.1e-06, same next token 100%
+   (after the first int8 rounding flip, small differences carry forward; see README)
+2) cache / prefetch / I/O / thread settings must give bit-identical results
+   OK  big cache, 4 threads           from cache 73.0%
+        SSD: 128 reads, 0.00 GB, 1.45 GB/s per read thread while reading | guesses 112: used 98%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  1 compute thread               from cache 73.0%
+        SSD: 128 reads, 0.00 GB, 0.51 GB/s per read thread while reading | guesses 112: used 98%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  strict: no cache               from cache 5.4%
+        SSD: 757 reads, 0.01 GB, 5.09 GB/s per read thread while reading | guesses 634: used 50%, withdrawn 0%, dropped late 0% | evictions 717 (forced 28) | cache in use 0.00 GB
+   OK  tiny cache, 1 io thread        from cache 0.6%
+        SSD: 835 reads, 0.01 GB, 7.86 GB/s per read thread while reading | guesses 700: used 47%, withdrawn 0%, dropped late 0% | evictions 798 (forced 50) | cache in use 0.00 GB
+   OK  no prefetch                    from cache 73.0%
+        SSD: 126 reads, 0.00 GB, 0.51 GB/s per read thread while reading | guesses 0: used 0%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  lookahead 3, buffered reads    from cache 73.0%
+        SSD: 128 reads, 0.00 GB, 0.56 GB/s per read thread while reading | guesses 112: used 98%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  reads spread over a mirror copy from cache 73.0%
+        SSD: 128 reads, 0.00 GB, 0.55 GB/s per read thread while reading | guesses 112: used 98%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  prompt token by token          from cache 80.3%
+        SSD: 128 reads, 0.00 GB, 0.51 GB/s per read thread while reading | guesses 109: used 98%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  prompt in batches of 4         from cache 77.3%
+        SSD: 128 reads, 0.00 GB, 0.50 GB/s per read thread while reading | guesses 112: used 98%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  lookahead 1, wide guesses      from cache 73.0%
+        SSD: 128 reads, 0.00 GB, 0.71 GB/s per read thread while reading | guesses 112: used 98%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  second prediction (--refine), tiny cache from cache 2.6%
+        SSD: 884 reads, 0.01 GB, 3.19 GB/s per read thread while reading | guesses 805: used 47%, withdrawn 0%, dropped late 0% | evictions 844 (forced 31) | cache in use 0.00 GB
+   OK  second prediction, token by token, 1 io thread from cache 80.3%
+        SSD: 128 reads, 0.00 GB, 3.67 GB/s per read thread while reading | guesses 112: used 97%, withdrawn 1%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+   OK  RAM cap and short context      from cache 73.0%
+        SSD: 128 reads, 0.00 GB, 0.68 GB/s per read thread while reading | guesses 112: used 98%, withdrawn 0%, dropped late 0% | evictions 0 (forced 0) | cache in use 0.00 GB
+===== independent check: pack reference vs Hugging Face-layout reference (Qwen3.5/3.6)
+   OK  12 steps, max difference 2.5e-06 (float32 vs float64 rounding only)
+ENGINE TEST PASSED

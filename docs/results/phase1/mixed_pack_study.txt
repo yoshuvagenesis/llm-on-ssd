@@ -1,0 +1,14 @@
+4-bit dense weights except one group at 8-bit; 4-bit experts (scale rule: search); perplexity on trace/corpus.txt, 4096 tokens
+reference rows: all 4-bit 3.260, all 8-bit 3.068 (perplexity_dense8_vs_dense4.txt)
+8-bit group: head | RAM (cap 3.0 GB): dense weights 1.47
+perplexity 3.248 over 4095 tokens of /Applications/LLM on SSD/trace/corpus.txt (812 s)
+8-bit group: shared | RAM (cap 3.0 GB): dense weights 1.25
+perplexity 3.169 over 4095 tokens of /Applications/LLM on SSD/trace/corpus.txt (786 s)
+8-bit group: attn | RAM (cap 3.0 GB): dense weights 1.33
+perplexity 3.348 over 4095 tokens of /Applications/LLM on SSD/trace/corpus.txt (801 s)
+8-bit group: delta | RAM (cap 3.0 GB): dense weights 1.75
+done Sun Nov 29 05:30:59 PM UTC 2026
+
+Delta variant: the first run aborted ("Aborted (core dumped)", cause not found; the machine had 5+ GB free and a short run of the
+same pack worked); a re-run finished normally:
+8-bit group: delta | perplexity 3.145 over 4095 tokens of trace/corpus.txt (876 s)

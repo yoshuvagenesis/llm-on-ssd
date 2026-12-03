@@ -1,0 +1,9 @@
+   OK  template inside tokenizer_config.json (Qwen3)
+   OK  template inside tokenizer_config.json, no thinking (Coder-Instruct)
+   OK  template in chat_template.jinja (Qwen3.6)
+   OK  template in chat_template.jinja, no thinking
+   OK  template in chat_template.json
+   OK  list of named templates
+   OK  no template anywhere: keep today's behavior
+   OK  no files at all: keep today's behavior
+CONVERT META TEST PASSED

@@ -1,0 +1,104 @@
+== q4 (f32 scales)
+   OK  gaussian: absmax equals the original rule
+   OK  gaussian: search is never worse in any block
+   OK  gaussian: valid values and scales
+   OK  gaussian: zero blocks stay zero
+   OK  gaussian: encode/decode round trip
+   OK  laplace: absmax equals the original rule
+   OK  laplace: search is never worse in any block
+   OK  laplace: valid values and scales
+   OK  laplace: zero blocks stay zero
+   OK  laplace: encode/decode round trip
+   OK  student-t: absmax equals the original rule
+   OK  student-t: search is never worse in any block
+   OK  student-t: valid values and scales
+   OK  student-t: zero blocks stay zero
+   OK  student-t: encode/decode round trip
+   OK  tiny values: absmax equals the original rule
+   OK  tiny values: search is never worse in any block
+   OK  tiny values: valid values and scales
+   OK  tiny values: zero blocks stay zero
+   OK  tiny values: encode/decode round trip
+   OK  large values: absmax equals the original rule
+   OK  large values: search is never worse in any block
+   OK  large values: valid values and scales
+   OK  large values: zero blocks stay zero
+   OK  large values: encode/decode round trip
+   OK  one-sided: absmax equals the original rule
+   OK  one-sided: search is never worse in any block
+   OK  one-sided: valid values and scales
+   OK  one-sided: zero blocks stay zero
+   OK  one-sided: encode/decode round trip
+   OK  constant blocks: absmax equals the original rule
+   OK  constant blocks: search is never worse in any block
+   OK  constant blocks: valid values and scales
+   OK  constant blocks: zero blocks stay zero
+   OK  constant blocks: encode/decode round trip
+   OK  with zero blocks: absmax equals the original rule
+   OK  with zero blocks: search is never worse in any block
+   OK  with zero blocks: valid values and scales
+   OK  with zero blocks: zero blocks stay zero
+   OK  with zero blocks: encode/decode round trip
+   OK  outliers: absmax equals the original rule
+   OK  outliers: search is never worse in any block
+   OK  outliers: valid values and scales
+   OK  outliers: zero blocks stay zero
+   OK  outliers: encode/decode round trip
+   OK  search lowers the error on ordinary data (3.7%)
+== q4b (bf16 scales)
+   OK  gaussian: absmax equals the original rule
+   OK  gaussian: search is never worse in any block
+   OK  gaussian: valid values and scales
+   OK  gaussian: zero blocks stay zero
+   OK  gaussian: encode/decode round trip
+   OK  laplace: absmax equals the original rule
+   OK  laplace: search is never worse in any block
+   OK  laplace: valid values and scales
+   OK  laplace: zero blocks stay zero
+   OK  laplace: encode/decode round trip
+   OK  student-t: absmax equals the original rule
+   OK  student-t: search is never worse in any block
+   OK  student-t: valid values and scales
+   OK  student-t: zero blocks stay zero
+   OK  student-t: encode/decode round trip
+   OK  tiny values: absmax equals the original rule
+   OK  tiny values: search is never worse in any block
+   OK  tiny values: valid values and scales
+   OK  tiny values: zero blocks stay zero
+   OK  tiny values: encode/decode round trip
+   OK  large values: absmax equals the original rule
+   OK  large values: search is never worse in any block
+   OK  large values: valid values and scales
+   OK  large values: zero blocks stay zero
+   OK  large values: encode/decode round trip
+   OK  one-sided: absmax equals the original rule
+   OK  one-sided: search is never worse in any block
+   OK  one-sided: valid values and scales
+   OK  one-sided: zero blocks stay zero
+   OK  one-sided: encode/decode round trip
+   OK  constant blocks: absmax equals the original rule
+   OK  constant blocks: search is never worse in any block
+   OK  constant blocks: valid values and scales
+   OK  constant blocks: zero blocks stay zero
+   OK  constant blocks: encode/decode round trip
+   OK  with zero blocks: absmax equals the original rule
+   OK  with zero blocks: search is never worse in any block
+   OK  with zero blocks: valid values and scales
+   OK  with zero blocks: zero blocks stay zero
+   OK  with zero blocks: encode/decode round trip
+   OK  outliers: absmax equals the original rule
+   OK  outliers: search is never worse in any block
+   OK  outliers: valid values and scales
+   OK  outliers: zero blocks stay zero
+   OK  outliers: encode/decode round trip
+   OK  search lowers the error on ordinary data (3.7%)
+== activation-aware rules
+   OK  weighted search is never worse than absmax in its own (weighted) error
+   OK  weighted: valid values and bf16 scales
+   OK  gptq: valid values and bf16 scales
+   OK  weighted search lowers the held-out output error (0.0711 vs search 0.0804)
+   OK  gptq lowers it further (0.0567)
+   OK  gptq copes with an input channel that is always zero
+   OK  encode/decode round trip with gptq statistics
+   OK  a tensor without statistics falls back to the search rule
+QUANT TEST PASSED

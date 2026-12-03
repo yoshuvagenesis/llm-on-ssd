@@ -1,0 +1,9 @@
+oldsort run 1: answered after 187 s
+oldsort run 2: answered after 197 s
+oldsort run 3: answered after 198 s
+fixed run 1: answered after 203 s
+fixed run 2: answered after 203 s
+fixed run 3: answered after 205 s
+exactold run 1: answered after 202 s
+exactold run 2: answered after 202 s
+exactold run 3: answered after 216 s

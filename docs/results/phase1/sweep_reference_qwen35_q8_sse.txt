@@ -1,0 +1,5 @@
+engine kernels: sse | qwen35, dense q8
+quant search  worst error per seed: 1e-02 3e-06 4e-02 6e-02 3e-02 7e-02 2e-02 8e-02 2e-02 1e-02
+              seeds over test_engine's 5e-2 limit: 3/10 | median error 2.4e-02 | mean same-next-token 99%
+quant absmax  worst error per seed: 2e-01 2e-02 4e-02 6e-02 2e-02 7e-02 8e-02 5e-02 5e-02 5e-02
+              seeds over test_engine's 5e-2 limit: 5/10 | median error 5.1e-02 | mean same-next-token 97%

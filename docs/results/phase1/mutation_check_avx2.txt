@@ -1,0 +1,33 @@
+control                    qwen3   check says pass (a good check says pass) | 4 models: exact steps [9, 20, 20, 20] (median 20, need >= 8) | median worst error 6e-07 (limit 5e-02) | same next token 100% (need >= 95%)
+control                    qwen35  check says pass (a good check says pass) | 8 models: exact steps [0, 2, 3, 3, 9, 10, 10, 20] (median 6, need >= 3) | median worst error 2e-02 (limit 1e-01) | same next token 98% (need >= 90%)
+attn_scale_2pct            qwen3   check says FAIL (a good check says FAIL) | 4 models: exact steps [1, 1, 1, 1] (median 1, need >= 8) | median worst error 2e-01 (limit 5e-02) | same next token 89% (need >= 95%)  <-- median exact steps 1 < 8; median worst error 2e-01 > 5e-02; same next token 89% < 95%
+attn_scale_2pct            qwen35  check says FAIL (a good check says FAIL) | 8 models: exact steps [0, 1, 1, 1, 1, 1, 1, 1] (median 1, need >= 3) | median worst error 1e-01 (limit 1e-01) | same next token 92% (need >= 90%)  <-- median exact steps 1 < 3; median worst error 1e-01 > 1e-01
+rope_frequency             qwen3   check says FAIL (a good check says FAIL) | 4 models: exact steps [1, 1, 1, 1] (median 1, need >= 8) | median worst error 1e+00 (limit 5e-02) | same next token 30% (need >= 95%)  <-- median exact steps 1 < 8; median worst error 1e+00 > 5e-02; same next token 30% < 95%
+rope_frequency             qwen35  check says FAIL (a good check says FAIL) | 8 models: exact steps [0, 1, 1, 1, 1, 1, 1, 1] (median 1, need >= 3) | median worst error 4e-01 (limit 1e-01) | same next token 74% (need >= 90%)  <-- median exact steps 1 < 3; median worst error 4e-01 > 1e-01; same next token 74% < 90%
+kv_cache_truncates         qwen3   check says FAIL (a good check says FAIL) | 4 models: exact steps [0, 0, 0, 0] (median 0, need >= 8) | median worst error 1e-01 (limit 5e-02) | same next token 89% (need >= 95%)  <-- median exact steps 0 < 8; median worst error 1e-01 > 5e-02; same next token 89% < 95%
+kv_cache_truncates         qwen35  check says FAIL (a good check says FAIL) | 8 models: exact steps [0, 0, 0, 0, 0, 0, 0, 0] (median 0, need >= 3) | median worst error 1e-01 (limit 1e-01) | same next token 88% (need >= 90%)  <-- median exact steps 0 < 3; median worst error 1e-01 > 1e-01; same next token 88% < 90%
+attention_sees_4_keys      qwen3   check says FAIL (a good check says FAIL) | 4 models: exact steps [4, 4, 4, 4] (median 4, need >= 8) | median worst error 2e+00 (limit 5e-02) | same next token 22% (need >= 95%)  <-- median exact steps 4 < 8; median worst error 2e+00 > 5e-02; same next token 22% < 95%
+attention_sees_4_keys      qwen35  check says FAIL (a good check says FAIL) | 8 models: exact steps [0, 2, 3, 3, 4, 4, 4, 4] (median 4, need >= 3) | median worst error 7e-01 (limit 1e-01) | same next token 60% (need >= 90%)  <-- median worst error 7e-01 > 1e-01; same next token 60% < 90%
+topk_not_renormalized      qwen3   check says FAIL (a good check says FAIL) | 4 models: exact steps [0, 0, 0, 0] (median 0, need >= 8) | median worst error 8e-02 (limit 5e-02) | same next token 89% (need >= 95%)  <-- median exact steps 0 < 8; median worst error 8e-02 > 5e-02; same next token 89% < 95%
+topk_not_renormalized      qwen35  check says FAIL (a good check says FAIL) | 8 models: exact steps [0, 0, 0, 0, 0, 0, 0, 0] (median 0, need >= 3) | median worst error 6e-01 (limit 1e-01) | same next token 74% (need >= 90%)  <-- median exact steps 0 < 3; median worst error 6e-01 > 1e-01; same next token 74% < 90%
+shared_gate_missing        qwen35  check says FAIL (a good check says FAIL) | 8 models: exact steps [0, 0, 0, 0, 0, 0, 0, 0] (median 0, need >= 3) | median worst error 2e+00 (limit 1e-01) | same next token 1% (need >= 90%)  <-- median exact steps 0 < 3; median worst error 2e+00 > 1e-01; same next token 1% < 90%
+deltanet_decay_5pct        qwen35  check says FAIL (a good check says FAIL) | 8 models: exact steps [0, 1, 1, 1, 1, 1, 1, 1] (median 1, need >= 3) | median worst error 1e+00 (limit 1e-01) | same next token 48% (need >= 90%)  <-- median exact steps 1 < 3; median worst error 1e+00 > 1e-01; same next token 48% < 90%
+deltanet_conv_not_shifted  qwen35  check says FAIL (a good check says FAIL) | 8 models: exact steps [0, 2, 2, 2, 2, 2, 2, 2] (median 2, need >= 3) | median worst error 2e+00 (limit 1e-01) | same next token 10% (need >= 90%)  <-- median exact steps 2 < 3; median worst error 2e+00 > 1e-01; same next token 10% < 90%
+
+== summary
+ok     control                    qwen3   pass    
+ok     control                    qwen35  pass    
+ok     attn_scale_2pct            qwen3   caught  first shows at position > 0 (one key: the softmax hides the scale)
+ok     attn_scale_2pct            qwen35  caught  first shows at position > 0 (one key: the softmax hides the scale)
+ok     rope_frequency             qwen3   caught  first shows at position > 0 (angle 0 at position 0)
+ok     rope_frequency             qwen35  caught  first shows at position > 0 (angle 0 at position 0)
+ok     kv_cache_truncates         qwen3   caught  first shows at position > 0 (one bf16 ulp)
+ok     kv_cache_truncates         qwen35  caught  first shows at position > 0 (one bf16 ulp)
+ok     attention_sees_4_keys      qwen3   caught  first shows at position >= 4 only
+ok     attention_sees_4_keys      qwen35  caught  first shows at position >= 4 only
+ok     topk_not_renormalized      qwen3   caught  first shows at step 0
+ok     topk_not_renormalized      qwen35  caught  first shows at step 0
+ok     shared_gate_missing        qwen35  caught  first shows at step 0
+ok     deltanet_decay_5pct        qwen35  caught  first shows at position > 0 (the state is zero at position 0)
+ok     deltanet_conv_not_shifted  qwen35  caught  first shows at position >= 2
+MUTATION CHECK: all as expected

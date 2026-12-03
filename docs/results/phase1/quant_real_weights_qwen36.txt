@@ -1,0 +1,9 @@
+3.mlp.experts.gate_up_proj e0:model.language_model.layers.3.mlp.experts.gate_up_proj (1024, 2048)  rmse absmax 0.00083  search 0.00080  (3.8% less error)  time 48 -> 138 ms
+3.mlp.experts.gate_up_proj e77:model.language_model.layers.3.mlp.experts.gate_up_proj (1024, 2048)  rmse absmax 0.00086  search 0.00083  (3.8% less error)  time 47 -> 139 ms
+3.mlp.experts.down_proj e0:model.language_model.layers.3.mlp.experts.down_proj (2048, 512)  rmse absmax 0.00087  search 0.00083  (3.8% less error)  time 22 -> 66 ms
+3.mlp.experts.down_proj e200:model.language_model.layers.3.mlp.experts.down_proj (2048, 512)  rmse absmax 0.00087  search 0.00084  (3.8% less error)  time 24 -> 72 ms
+3.self_attn.q_proj.weight:model.language_model.layers.3.self_attn.q_proj.weight (8192, 2048)  rmse absmax 0.00148  search 0.00142  (3.8% less error)  time 379 -> 1236 ms
+3.self_attn.o_proj.weight:model.language_model.layers.3.self_attn.o_proj.weight (2048, 4096)  rmse absmax 0.00132  search 0.00127  (3.7% less error)  time 183 -> 621 ms
+4.linear_attn.in_proj_qkv.weight:model.language_model.layers.4.linear_attn.in_proj_qkv.weight (8192, 2048)  rmse absmax 0.00151  search 0.00145  (3.8% less error)  time 376 -> 1233 ms
+4.linear_attn.out_proj.weight:model.language_model.layers.4.linear_attn.out_proj.weight (2048, 4096)  rmse absmax 0.00143  search 0.00137  (3.7% less error)  time 183 -> 614 ms
+4.mlp.shared_expert.gate_proj.weight:model.language_model.layers.4.mlp.shared_expert.gate_proj.weight (512, 2048)  rmse absmax 0.00097  search 0.00094  (3.7% less error)  time 23 -> 64 ms

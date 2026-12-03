@@ -1,0 +1,3 @@
+Perplexity on trace/corpus.txt, first 4096 tokens, AVX2 kernels, Qwen3.6-35B-A3B packs (4-bit experts, scale rule: search)
+dense 4-bit (d4), from the A/B test: perplexity 3.260 over 4095 tokens (and 3.286 with the old absmax rule)
+dense 8-bit (d8): perplexity 3.068 over 4095 tokens of trace/corpus.txt (929 s)

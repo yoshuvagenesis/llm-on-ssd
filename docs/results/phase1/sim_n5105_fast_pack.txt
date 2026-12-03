@@ -1,0 +1,13 @@
+Release candidate 'fast' pack = 4-bit dense + shared experts 8-bit (real Qwen3.6), same simulated-N5105 setup as sim_n5105_real_8bit_vs_4bit.txt (4 E-cores, SSE, SSD 890 MB/s, RAM cap 4.5 GB, 512-token prompt, 128 new tokens), Mon Nov 30 02:15:02 AM UTC 2026
+
+== d4-search
+RAM (cap 4.5 GB): dense weights 1.18 + expert cache 2.45 (with huge pages) + conversation memory for 16384 tokens 0.47 + other 0.40 = 4.50 GB | expert block 1.77 MB | SSD reads: direct (no OS cache)
+prefill: 512 tokens in 60.54s (8.46 tok/s) | decode: 128 tokens in 35.63s (3.56 tok/s)
+decode time per token: attention 74 ms, experts 168 ms (of which waiting for SSD ~117 ms), routers 22.1 ms, output head 15 ms
+expert blocks used: 48086 | from cache 56.4% | guessed, arrived in time 35.7% | still being read when needed 7.9% | not predicted at all 9.1%
+
+== d4-q8shared
+RAM (cap 4.5 GB): dense weights 1.25 + expert cache 2.38 (with huge pages) + conversation memory for 16384 tokens 0.47 + other 0.40 = 4.50 GB | expert block 1.77 MB | SSD reads: direct (no OS cache)
+prefill: 512 tokens in 66.89s (7.65 tok/s) | decode: 128 tokens in 34.68s (3.66 tok/s)
+decode time per token: attention 75 ms, experts 158 ms (of which waiting for SSD ~106 ms), routers 22.2 ms, output head 15 ms
+expert blocks used: 48108 | from cache 57.6% | guessed, arrived in time 35.2% | still being read when needed 7.2% | not predicted at all 8.7%

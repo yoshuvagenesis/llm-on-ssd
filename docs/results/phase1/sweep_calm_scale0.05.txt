@@ -1,0 +1,24 @@
+== scale 0.05 simd=sse qwen35 dense q8
+quant search  worst error per seed: 6e-02 4e-02 4e-02 2e-02 6e-07 6e-02
+              weight scale 0.05; seeds over test_engine's 5e-2 limit: 2/6 | median error 3.7e-02 | mean same-next-token 98%
+== scale 0.05 simd=sse qwen35 dense q4b
+quant search  worst error per seed: 5e-02 5e-02 1e-02 1e-02 1e-01 5e-02
+              weight scale 0.05; seeds over test_engine's 5e-2 limit: 1/6 | median error 4.7e-02 | mean same-next-token 99%
+== scale 0.05 simd=sse qwen3 dense q8
+quant search  worst error per seed: 3e-07 4e-07 3e-07 4e-07 3e-07 3e-07
+              weight scale 0.05; seeds over test_engine's 5e-2 limit: 0/6 | median error 3.1e-07 | mean same-next-token 100%
+== scale 0.05 simd=sse qwen3 dense q4b
+quant search  worst error per seed: 8e-03 3e-07 6e-03 3e-07 4e-07 3e-07
+              weight scale 0.05; seeds over test_engine's 5e-2 limit: 0/6 | median error 3.6e-07 | mean same-next-token 99%
+== scale 0.05 simd=avx2 qwen35 dense q8
+quant search  worst error per seed: 6e-02 5e-02 1e-01 2e-02 6e-07 4e-02
+              weight scale 0.05; seeds over test_engine's 5e-2 limit: 3/6 | median error 4.9e-02 | mean same-next-token 99%
+== scale 0.05 simd=avx2 qwen35 dense q4b
+quant search  worst error per seed: 5e-02 3e-02 8e-03 1e-01 1e-01 7e-02
+              weight scale 0.05; seeds over test_engine's 5e-2 limit: 3/6 | median error 6.0e-02 | mean same-next-token 95%
+== scale 0.05 simd=avx2 qwen3 dense q8
+quant search  worst error per seed: 3e-07 4e-07 4e-07 4e-07 3e-07 3e-07
+              weight scale 0.05; seeds over test_engine's 5e-2 limit: 0/6 | median error 3.5e-07 | mean same-next-token 100%
+== scale 0.05 simd=avx2 qwen3 dense q4b
+quant search  worst error per seed: 3e-07 4e-07 4e-07 3e-07 4e-07 3e-07
+              weight scale 0.05; seeds over test_engine's 5e-2 limit: 0/6 | median error 3.5e-07 | mean same-next-token 100%

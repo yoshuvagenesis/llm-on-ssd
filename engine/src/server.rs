@@ -10,6 +10,7 @@
 
 use crate::json::{self, esc, J};
 use crate::model::Model;
+use crate::statestore::{self, StateStore, MAX_ANSWERS, MIN_GAIN, MIN_SAVE_TOKENS};
 use crate::store::ExpertStore;
 use crate::thermal::{Guard, Live};
 use crate::tokenizer::Tokenizer;
@@ -33,6 +34,9 @@ pub struct Opts {
     pub default_max_tokens: usize,
     pub ram_json: String, // RAM plan, already JSON
     pub qwen35: bool,     // Qwen3.5/3.6 sampling defaults
+    pub state_dir: Option<String>, // --state-dir: where conversations are saved and found again
+    pub state_max_bytes: u64,
+    pub state_fp: u64,    // fingerprint a saved state must carry (pack, tokenizer, kernels, model shape)
 }
 
 // ------------------------------------------------------------------ jobs and status
@@ -53,6 +57,7 @@ struct Job {
 
 enum Ev {
     Reading { done: usize, total: usize, reused: usize },
+    Restored { tokens: usize, ms: f64 }, // a saved conversation was loaded from disk
     Reasoning(String),
     Content(String),
     Done { finish: &'static str, prompt: usize, completion: usize, dropped: usize },
@@ -86,6 +91,23 @@ struct Shared {
     opts: Opts,
     live: Arc<Live>,
     store: Arc<ExpertStore>,
+    state: Mutex<StateStats>,
+}
+
+/// What the page and /api/stats say about saved conversations.
+#[derive(Default, Clone)]
+struct StateStats {
+    enabled: bool,
+    saved: usize,
+    bytes: u64,
+    saves: u64,
+    restores: u64,
+    restored_tokens: u64,
+    last: String,
+    last_tokens: usize,
+    last_ms: f64,
+    last_mb: f64,
+    last_error: String,
 }
 
 fn now_secs() -> u64 {
@@ -141,6 +163,63 @@ fn sample(logits: &[f32], temp: f32, top_p: f32, top_k: usize, rng: &mut Rng) ->
     idx[keep - 1] as u32
 }
 
+/// The distinct tokens generated so far in one answer, for the presence penalty
+/// (OpenAI / vLLM semantics: a token that has appeared at all is penalized once, however
+/// often it appeared).
+#[derive(Default)]
+struct Presence {
+    seen: Vec<bool>,
+    ids: Vec<u32>,
+}
+
+impl Presence {
+    fn add(&mut self, tok: u32) {
+        let i = tok as usize;
+        if i >= self.seen.len() {
+            self.seen.resize(i + 1, false);
+        }
+        if !self.seen[i] {
+            self.seen[i] = true;
+            self.ids.push(tok);
+        }
+    }
+
+    fn apply(&self, logits: &mut [f32], penalty: f32) {
+        for &t in &self.ids {
+            if let Some(v) = logits.get_mut(t as usize) {
+                *v -= penalty;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Presence;
+
+    #[test]
+    fn presence_penalty_is_applied_once_per_distinct_token() {
+        let mut p = Presence::default();
+        for t in [3, 3, 3, 1, 3, 1] {
+            p.add(t);
+        }
+        let mut logits = vec![10.0f32; 6];
+        p.apply(&mut logits, 1.5);
+        assert_eq!(logits, vec![10.0, 8.5, 10.0, 8.5, 10.0, 10.0]);
+    }
+
+    #[test]
+    fn presence_penalty_ignores_ids_outside_the_vocabulary_and_empty_state() {
+        let mut p = Presence::default();
+        let mut logits = vec![1.0f32; 3];
+        p.apply(&mut logits, 1.5);
+        assert_eq!(logits, vec![1.0; 3]);
+        p.add(99);
+        p.apply(&mut logits, 1.5);
+        assert_eq!(logits, vec![1.0; 3]);
+    }
+}
+
 // ------------------------------------------------------------------ engine thread
 
 pub struct Engine {
@@ -153,6 +232,8 @@ pub struct Engine {
 struct Ctx {
     ids: Vec<u32>,                    // tokens whose keys/values are in the KV cache
     answers: VecDeque<(String, Vec<u32>)>, // recent answers: text -> the exact tokens generated
+    store: Option<StateStore>,        // --state-dir
+    dirty: bool,                      // the conversation in memory changed since it was saved or loaded
 }
 
 struct Special {
@@ -232,6 +313,7 @@ pub fn run(mut e: Engine, opts: Opts) {
         next_id: AtomicU64::new(1),
         live: e.guard.live.clone(),
         store: e.m.store.clone(),
+        state: Mutex::new(StateStats::default()),
         opts,
     });
     {
@@ -263,7 +345,29 @@ pub fn run(mut e: Engine, opts: Opts) {
         });
     }
     // engine loop on this thread (the model stays on the thread that created it)
-    let mut ctx = Ctx { ids: Vec::new(), answers: VecDeque::new() };
+    let mut ctx = Ctx { ids: Vec::new(), answers: VecDeque::new(), store: None, dirty: false };
+    if let Some(dir) = &sh.opts.state_dir {
+        match StateStore::open(std::path::Path::new(dir), sh.opts.state_fp, sh.opts.state_max_bytes, sh.opts.max_ctx) {
+            Ok(st) => {
+                eprintln!(
+                    "saved conversations: {dir} ({} found for this model, {:.2} GB, limit {:.1} GB){}",
+                    st.entries.len(),
+                    st.total_bytes() as f64 / 1e9,
+                    st.max_bytes as f64 / 1e9,
+                    if st.writable { "" } else { "; the folder is NOT writable, conversations will not be saved" }
+                );
+                for (t, k) in st.load_answers() {
+                    ctx.answers.push_front((t, k));
+                }
+                ctx.answers.truncate(MAX_ANSWERS);
+                ctx.store = Some(st);
+                let mut s = sh.state.lock().unwrap();
+                s.enabled = true;
+            }
+            Err(err) => eprintln!("warning: --state-dir {dir}: {err}; conversations will not be saved"),
+        }
+        sync_state_stats(&sh, &ctx);
+    }
     loop {
         let job = {
             let mut q = sh.queue.lock().unwrap();
@@ -287,6 +391,85 @@ pub fn run(mut e: Engine, opts: Opts) {
         }
         *sh.busy.lock().unwrap() = None;
     }
+}
+
+fn sync_state_stats(sh: &Shared, ctx: &Ctx) {
+    if let Some(st) = &ctx.store {
+        let mut s = sh.state.lock().unwrap();
+        s.saved = st.entries.len();
+        s.bytes = st.total_bytes();
+    }
+}
+
+/// Decide what to do with saved conversations for a request whose prompt is `prompt`: first save the conversation in memory if this
+/// request throws most of it away, then load the saved conversation that saves the most reading (if it beats what memory already
+/// holds). Never changes what the model computes: a state is only loaded after its fingerprint and checksum verify, and any
+/// failure leaves the model empty so the conversation is simply read again. Returns (tokens restored, milliseconds) after a load.
+fn swap_state(e: &mut Engine, ctx: &mut Ctx, prompt: &[u32], sh: &Shared) -> Option<(usize, f64)> {
+    let max_ctx = sh.opts.max_ctx;
+    let recurrent = e.m.has_recurrent();
+    let live_keep = statestore::reuse_len(recurrent, ctx.ids.len(), e.m.snapshot_pos(), statestore::lcp(&ctx.ids, prompt), prompt.len());
+    let store = ctx.store.as_mut()?;
+    let best0 = statestore::best_restore(&store.entries, prompt, recurrent);
+    let replacing = best0.is_some_and(|(_, u)| u >= live_keep + MIN_GAIN);
+    let discard = ctx.ids.len() - live_keep.min(ctx.ids.len());
+    let mut result = None;
+    // 1. save the conversation in memory when this request would lose a real part of it
+    if ctx.dirty && ctx.ids.len() >= MIN_SAVE_TOKENS && discard >= 64 && (replacing || discard * 2 >= ctx.ids.len()) {
+        let t0 = Instant::now();
+        let r = store.save(&ctx.ids, &e.m);
+        let mut s = sh.state.lock().unwrap();
+        match r {
+            Ok(bytes) => {
+                if bytes > 0 {
+                    s.saves += 1;
+                    s.last = "saved".into();
+                    s.last_tokens = ctx.ids.len();
+                    s.last_ms = t0.elapsed().as_secs_f64() * 1e3;
+                    s.last_mb = bytes as f64 / 1e6;
+                    eprintln!("saved a conversation of {} tokens ({:.0} MB, {:.0} ms)", ctx.ids.len(), bytes as f64 / 1e6, s.last_ms);
+                }
+                s.last_error.clear();
+            }
+            Err(err) => {
+                s.last_error = format!("could not save a conversation: {err}");
+                eprintln!("warning: {}", s.last_error);
+            }
+        }
+        ctx.dirty = false;
+    }
+    // 2. load the saved conversation that saves the most reading (chosen after saving: saving may have replaced or evicted entries)
+    if let Some((i, usable)) = statestore::best_restore(&store.entries, prompt, recurrent) {
+        if usable >= live_keep + MIN_GAIN {
+            let t0 = Instant::now();
+            match store.restore(i, max_ctx, &mut e.m) {
+                Ok(meta) => {
+                    let ms = t0.elapsed().as_secs_f64() * 1e3;
+                    ctx.ids = meta.ids;
+                    ctx.dirty = false;
+                    let mut s = sh.state.lock().unwrap();
+                    s.restores += 1;
+                    s.restored_tokens += usable as u64;
+                    s.last = "restored".into();
+                    s.last_tokens = meta.pos;
+                    s.last_ms = ms;
+                    s.last_mb = 0.0;
+                    s.last_error.clear();
+                    eprintln!("loaded a saved conversation of {} tokens in {:.0} ms ({} of them reused)", meta.pos, ms, usable);
+                    result = Some((usable, ms));
+                }
+                Err(err) => {
+                    e.m.reset();
+                    ctx.ids.clear();
+                    let mut s = sh.state.lock().unwrap();
+                    s.last_error = format!("a saved conversation could not be loaded ({err}); it was read again instead");
+                    eprintln!("warning: {}", s.last_error);
+                }
+            }
+        }
+    }
+    sync_state_stats(sh, ctx);
+    result
 }
 
 fn run_job(e: &mut Engine, sp: &Special, ctx: &mut Ctx, job: &Job, sh: &Shared) {
@@ -315,6 +498,9 @@ fn run_job(e: &mut Engine, sp: &Special, ctx: &mut Ctx, job: &Job, sh: &Shared) 
     }
     let max_new = job.max_tokens.min(max_ctx - prompt.len());
 
+    // saved conversations: save the one in memory if this request leaves it, load the saved one this request continues
+    let restored = swap_state(e, ctx, &prompt, sh);
+    ctx.dirty = true;
     // reuse the common start of the conversation memory (models with DeltaNet layers can
     // only continue where they are or go back to their snapshot; truncate says how far)
     let mut common = ctx.ids.iter().zip(&prompt).take_while(|(a, b)| a == b).count();
@@ -337,6 +523,9 @@ fn run_job(e: &mut Engine, sp: &Special, ctx: &mut Ctx, job: &Job, sh: &Shared) 
         st.generated = 0;
         st.tok_s = 0.0;
         st.read_tok_s = 0.0;
+    }
+    if let Some((tokens, ms)) = restored {
+        let _ = job.tx.send(Ev::Restored { tokens, ms });
     }
     let _ = job.tx.send(Ev::Reading { done: 0, total, reused: common });
     let ld = |a: &AtomicU64| a.load(Ordering::Relaxed);
@@ -361,11 +550,12 @@ fn run_job(e: &mut Engine, sp: &Special, ctx: &mut Ctx, job: &Job, sh: &Shared) 
         if recurrent && e.m.pos == body_end {
             e.m.save_snapshot();
         }
-        match e.m.forward_batch(chunk, false) {
+        // the heat guard is checked between layers too: one chunk can take minutes to read
+        match e.m.forward_batch_with(chunk, false, &mut || e.guard.check()) {
             Ok(mut out) => logits = out.pop().unwrap(),
             Err(err) => {
-                // the KV cache may be partly written: start the next request from scratch
-                e.m.truncate(0);
+                // the KV cache and the DeltaNet state may be partly written: start the next request from scratch
+                e.m.reset();
                 ctx.ids.clear();
                 let _ = job.tx.send(Ev::Error(format!("read error: {err}")));
                 return;
@@ -388,6 +578,7 @@ fn run_job(e: &mut Engine, sp: &Special, ctx: &mut Ctx, job: &Job, sh: &Shared) 
     sh.status.lock().unwrap().phase = "generating".into();
     let mut rng = Rng(job.seed);
     let mut gen_ids: Vec<u32> = Vec::new();
+    let mut presence = Presence::default();
     let mut buf: Vec<u8> = Vec::new();
     // Qwen3.5/3.6 open the thinking block in the prompt; Qwen3 writes "<think>" itself
     let mut in_think = job.think && e.m.cfg.think_open;
@@ -403,15 +594,13 @@ fn run_job(e: &mut Engine, sp: &Special, ctx: &mut Ctx, job: &Job, sh: &Shared) 
             break;
         }
         if job.presence != 0.0 {
-            // presence penalty: every token already in this answer gets a lower score once
-            for &t in &gen_ids {
-                if let Some(v) = logits.get_mut(t as usize) {
-                    *v -= job.presence;
-                }
-            }
+            // presence penalty: every distinct token already in this answer gets a lower
+            // score, once (not once per occurrence: that would be a frequency penalty)
+            presence.apply(&mut logits, job.presence);
         }
         let next = sample(&logits, job.temp, job.top_p, job.top_k, &mut rng);
         gen_ids.push(next);
+        presence.add(next);
         let eos = e.m.cfg.eos.contains(&next) || next == sp.im_end;
         if eos {
             finish = "stop";
@@ -451,7 +640,7 @@ fn run_job(e: &mut Engine, sp: &Special, ctx: &mut Ctx, job: &Job, sh: &Shared) 
         match e.m.forward(next) {
             Ok(l) => logits = l,
             Err(err) => {
-                e.m.truncate(0);
+                e.m.reset();
                 ctx.ids.clear();
                 let _ = job.tx.send(Ev::Error(format!("read error: {err}")));
                 return;
@@ -477,8 +666,11 @@ fn run_job(e: &mut Engine, sp: &Special, ctx: &mut Ctx, job: &Job, sh: &Shared) 
         if a.last().is_some_and(|t| e.m.cfg.eos.contains(t) || *t == sp.im_end) {
             a.pop();
         }
+        if let Some(st) = &ctx.store {
+            st.append_answer(&content_text, &a);
+        }
         ctx.answers.push_front((content_text.clone(), a));
-        ctx.answers.truncate(16);
+        ctx.answers.truncate(MAX_ANSWERS);
     }
     let gen_n = gen_ids.len();
     let gen_tok_s = gen_n as f64 / t_gen.elapsed().as_secs_f64().max(1e-9);
@@ -684,6 +876,11 @@ fn chat(mut s: TcpStream, sh: &Arc<Shared>, body: &[u8]) -> std::io::Result<()> 
                         return Ok(());
                     }
                 }
+                Ok(Ev::Restored { tokens, ms }) => {
+                    if !w(&mut s, &format!(": restored {tokens} {ms:.0}\n\n")) {
+                        return Ok(());
+                    }
+                }
                 Ok(Ev::Reasoning(t)) => {
                     if !w(&mut s, &chunk(&format!("{{\"reasoning_content\":{}}}", esc(&t)), "null")) {
                         return Ok(());
@@ -725,7 +922,7 @@ fn chat(mut s: TcpStream, sh: &Arc<Shared>, body: &[u8]) -> std::io::Result<()> 
     loop {
         match rx.recv() {
             Err(_) => return respond(&mut s, "500 Internal Server Error", "application/json", &err_json("engine stopped")),
-            Ok(Ev::Reading { .. }) => {}
+            Ok(Ev::Reading { .. }) | Ok(Ev::Restored { .. }) => {}
             Ok(Ev::Reasoning(t)) => reasoning.push_str(&t),
             Ok(Ev::Content(t)) => content.push_str(&t),
             Ok(Ev::Error(m)) => return respond(&mut s, "400 Bad Request", "application/json", &err_json(&m)),
@@ -759,6 +956,14 @@ fn queue_pos(sh: &Shared, id: u64) -> (usize, f64) {
     (i + 1, running_left + i as f64 * st.avg_job_s)
 }
 
+fn state_json(sh: &Shared) -> String {
+    let s = sh.state.lock().unwrap().clone();
+    format!(
+        "{{\"enabled\":{},\"saved\":{},\"bytes\":{},\"saves\":{},\"restores\":{},\"restored_tokens\":{},\"last\":{{\"action\":{},\"tokens\":{},\"ms\":{:.0},\"mb\":{:.1}}},\"error\":{}}}",
+        s.enabled, s.saved, s.bytes, s.saves, s.restores, s.restored_tokens, esc(&s.last), s.last_tokens, s.last_ms, s.last_mb, esc(&s.last_error)
+    )
+}
+
 fn stats_json(sh: &Shared) -> String {
     let st = sh.status.lock().unwrap().clone();
     let waiting = sh.queue.lock().unwrap().iter().filter(|j| !j.cancel.load(Ordering::Relaxed)).count();
@@ -776,6 +981,7 @@ fn stats_json(sh: &Shared) -> String {
             "\"heat\":{{\"cpu_c\":{:.1},\"ssd_c\":{:.1},\"pausing\":{}}},",
             "\"ram\":{},",
             "\"cache\":{{\"in_use_gb\":{:.2},\"hit_pct_total\":{:.1},\"ssd_read_gb_total\":{:.2}}},",
+            "\"state\":{},",
             "\"jobs_done\":{}}}"
         ),
         esc(phase),
@@ -799,6 +1005,7 @@ fn stats_json(sh: &Shared) -> String {
         sh.store.cached_bytes() as f64 / 1e9,
         ld(&s.reuse) / used * 100.0,
         ld(&s.bytes_read) / 1e9,
+        state_json(sh),
         st.jobs_done
     )
 }

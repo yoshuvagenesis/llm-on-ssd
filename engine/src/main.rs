@@ -9,6 +9,10 @@
 //!   --port N               port (default 8080)        --host A   address to listen on (default 0.0.0.0)
 //!   --password P           require this password (sent by the page / API clients as a Bearer token)
 //!   --max-answer N         default answer length limit in tokens (default 1024)
+//!   --state-dir DIR        save conversations in DIR when the server moves to another conversation, and load them when one is
+//!                          continued (instead of reading it again: about 2 minutes per 500 tokens on an N5105). Off by default:
+//!                          it WRITES to the SSD (about 170 MB per saved Qwen3.6 conversation of 2,000 tokens) and the files hold the chats
+//!   --state-max-gb G       most disk the saved conversations may use (default 20); the least recently used go first
 //!   --tokenizer f          the model's tokenizer.json (needed for text in: --serve, --prompt)
 //!
 //! Options
@@ -23,8 +27,9 @@
 //!   --tokenize f           print the token ids of text file f and exit (needs --tokenizer;
 //!                          --no-special treats "<|im_start|>" etc. as plain text)
 //!   --max-new N            tokens to generate (default 64)
-//!   --ram-gb G             hard cap for all engine RAM (default 7): attention weights, KV cache,
-//!                          buffers; the expert cache gets the rest
+//!   --ram-gb G             hard cap for all engine RAM: attention weights, KV cache, buffers; the expert
+//!                          cache gets the rest. Default: automatic = the machine's free memory (or the
+//!                          container's limit) minus 0.8 GB, at most 7
 //!   --cache-gb G           expert cache size instead of "the rest" (0 = minimal, strict mode)
 //!   --max-context N        longest conversation in tokens (default 4096; reserves KV cache RAM)
 //!   --refine               re-predict the next layer after each layer and withdraw stale guesses
@@ -40,6 +45,12 @@
 //!   --mirror p1,p2         identical copies of the pack on other drives; reads are spread over all
 //!   --buffered             do not use O_DIRECT / F_NOCACHE
 //!   --dump-logits f        write every step's logits (f32) to f   (for verification)
+//!   --dump-acts DIR        write the float inputs of every layer's dense projections to DIR (calibration data
+//!                          for a weight quantizer; see tools/quant_proxy.py). Does not change the output
+//!   --save-state f         after the answer, save the conversation's state (what the model has read and its memory of it) to f
+//!   --truncate-to N        (test aid) with --load-state: go back to the first N tokens of the loaded conversation
+//!   --load-state f         start from a state saved with --save-state instead of an empty conversation (the prompt is appended)
+//!   --nll-out f            with --perplexity: write each token's negative log-likelihood (f32) to f
 //!   --out-ids f            write prompt + generated ids to f
 //!   --quiet                only print the generated text
 
@@ -49,7 +60,10 @@ mod model;
 mod pack;
 mod pool;
 mod server;
+mod statefile;
+mod statestore;
 mod store;
+mod sysmem;
 mod thermal;
 mod tokenizer;
 mod unicode_data;
@@ -193,6 +207,10 @@ fn main() {
         parse_ids(&get("--prompt-ids", ""))
     };
     let ppl_file = arg(&args, "--perplexity");
+    if (serve || ppl_file.is_some()) && flag("--load-state") {
+        eprintln!("error: --load-state is for a one-shot prompt; the server loads saved conversations itself (--state-dir)");
+        std::process::exit(1);
+    }
     if ppl_file.is_some() && tok.is_none() {
         eprintln!("--perplexity needs --tokenizer tokenizer.json");
         std::process::exit(1);
@@ -206,7 +224,13 @@ fn main() {
         std::process::exit(1);
     }
     let max_new: usize = get("--max-new", "64").parse().unwrap();
-    let ram_gb: f64 = get("--ram-gb", "7").parse().unwrap();
+    let (ram_gb, ram_note): (f64, Option<String>) = match arg(&args, "--ram-gb") {
+        Some(v) => (v.parse().expect("bad --ram-gb"), None),
+        None => match sysmem::auto_ram_gb() {
+            Some((g, why)) => (g, Some(why)),
+            None => (7.0, Some("default 7 GB (this system does not report its free memory)".to_string())),
+        },
+    };
     let max_ctx_arg: Option<usize> = arg(&args, "--max-context").map(|v| v.parse().expect("bad --max-context"));
     let cache_req: Option<f64> = arg(&args, "--cache-gb").map(|v| v.parse().unwrap());
     let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
@@ -235,6 +259,17 @@ fn main() {
         eprintln!("error: {e}");
         std::process::exit(1)
     });
+    let tok_hash = arg(&args, "--tokenizer").map(|p| statefile::hash_file(&p)).unwrap_or(0);
+    // only when saved states are in play: a hash of the pack's content (reads a few hundred MB)
+    let content_hash = if flag("--state-dir") || flag("--save-state") || flag("--load-state") { pk.content_hash() } else { 0 };
+    let state_fp = statefile::fingerprint(
+        pk.file_len,
+        pk.header_hash,
+        content_hash,
+        tok_hash,
+        simd,
+        &[mcfg.hidden, mcfg.layers, mcfg.heads, mcfg.kv_heads, mcfg.head_dim, mcfg.experts, mcfg.topk, mcfg.ffn, mcfg.vocab, mcfg.lin.hk, mcfg.lin.hv, mcfg.lin.dk, mcfg.lin.dv, mcfg.lin.kc, mcfg.rot],
+    );
     // default context: Qwen3.6's KV cache is small (only every 4th layer has one), so it
     // gets a longer default conversation for about the same RAM
     let max_ctx = max_ctx_arg.unwrap_or(if mcfg.qwen35 { 16384 } else { 4096 });
@@ -309,10 +344,14 @@ fn main() {
     let min_cache = min_slots * block_bytes.div_ceil(4096) * 4096;
     if (dense + kv + other + cache_bytes.max(min_cache)) as f64 > ram_gb * 1e9 {
         eprintln!(
-            "error: does not fit in --ram-gb {ram_gb}: dense weights {:.2} GB + conversation memory for {max_ctx} tokens {:.2} GB + other {:.2} GB + expert cache {:.2} GB",
+            "error: does not fit in {}: dense weights {:.2} GB + conversation memory for {max_ctx} tokens {:.2} GB + other {:.2} GB + expert cache {:.2} GB",
+            match &ram_note { Some(_) => format!("the automatic RAM cap of {ram_gb:.2} GB"), None => format!("--ram-gb {ram_gb}") },
             dense as f64 / 1e9, kv as f64 / 1e9, other as f64 / 1e9, cache_bytes.max(min_cache) as f64 / 1e9
         );
-        eprintln!("       lower --cache-gb or --max-context, or raise --ram-gb");
+        if let Some(why) = &ram_note {
+            eprintln!("       ({why})");
+        }
+        eprintln!("       lower --cache-gb or --max-context, raise --ram-gb, or use a smaller pack (--dense-fmt q4b)");
         std::process::exit(1);
     }
     let store = store::ExpertStore::new(&paths, blocks, cache_bytes, min_slots, io_threads, max_guess, !flag("--buffered"))
@@ -327,7 +366,35 @@ fn main() {
             eprintln!("error loading model: {e}");
             std::process::exit(1)
         });
+    if let Some(dir) = arg(&args, "--dump-acts") {
+        m.enable_dump(&dir).unwrap_or_else(|e| {
+            eprintln!("error: --dump-acts {dir}: {e}");
+            std::process::exit(1)
+        });
+    }
+    let mut loaded_ids: Vec<u32> = Vec::new();
+    if let Some(f) = arg(&args, "--load-state") {
+        match statefile::load(std::path::Path::new(&f), state_fp, max_ctx, &mut m) {
+            Ok(meta) => {
+                eprintln!("loaded state: {} tokens already read{}", meta.pos, meta.snap_pos.map_or(String::new(), |p| format!(", snapshot at {p}")));
+                loaded_ids = meta.ids;
+                // test aid: cut the loaded conversation back to N tokens (a DeltaNet model can only go back to its snapshot or to 0)
+                if let Some(n) = arg(&args, "--truncate-to") {
+                    let kept = m.truncate(n.parse().expect("bad --truncate-to"));
+                    loaded_ids.truncate(kept);
+                    eprintln!("truncated to {kept} tokens");
+                }
+            }
+            Err(e) => {
+                eprintln!("error: --load-state {f}: {e}");
+                std::process::exit(1);
+            }
+        }
+    }
     if !quiet {
+        if let Some(why) = &ram_note {
+            eprintln!("RAM cap {:.2} GB ({why}); set --ram-gb to choose it yourself", ram_gb);
+        }
         let c = &m.cfg;
         let kind = if c.qwen35 {
             let na = c.attn.iter().filter(|&&a| a).count();
@@ -370,9 +437,10 @@ fn main() {
         ids.truncate(n.min(max_ctx));
         let t0 = Instant::now();
         let (mut nll, mut count) = (0f64, 0usize);
+        let mut per_token: Vec<f32> = Vec::new();
         // small chunks: every position's logits are kept until scored (vocab-sized each)
         for (ci, chunk) in ids.chunks(64).enumerate() {
-            let out = m.forward_batch(chunk, true).expect("forward failed");
+            let out = m.forward_batch_with(chunk, true, &mut || guard.check()).expect("forward failed");
             for (j, lg) in out.iter().enumerate() {
                 let i = ci * 64 + j;
                 if i + 1 >= ids.len() {
@@ -381,12 +449,17 @@ fn main() {
                 let mx = lg.iter().cloned().fold(f32::NEG_INFINITY, f32::max) as f64;
                 let lse = mx + lg.iter().map(|&v| (v as f64 - mx).exp()).sum::<f64>().ln();
                 nll += lse - lg[ids[i + 1] as usize] as f64;
+                per_token.push((lse - lg[ids[i + 1] as usize] as f64) as f32);
                 count += 1;
             }
             guard.check();
             eprint!("\r{} / {} tokens", (ci * 64 + chunk.len()).min(ids.len()), ids.len());
         }
         eprintln!();
+        if let Some(f) = arg(&args, "--nll-out") {
+            let bytes: Vec<u8> = per_token.iter().flat_map(|v| v.to_le_bytes()).collect();
+            std::fs::write(&f, bytes).expect("cannot write --nll-out file");
+        }
         println!(
             "perplexity {:.3} over {} tokens of {} ({:.0} s)",
             (nll / count.max(1) as f64).exp(),
@@ -420,13 +493,32 @@ fn main() {
             default_max_tokens: get("--max-answer", "1024").parse().expect("bad --max-answer"),
             ram_json,
             qwen35: m.cfg.qwen35,
+            state_dir: arg(&args, "--state-dir"),
+            state_max_bytes: (get("--state-max-gb", "20").parse::<f64>().expect("bad --state-max-gb") * 1e9) as u64,
+            state_fp,
         };
         server::run(server::Engine { m, guard, vocab, tok: tok.unwrap() }, opts);
         return;
     }
 
+    // the check above knew nothing of a loaded conversation: what it already holds counts against --max-context too (the KV cache
+    // was planned for that many tokens, and growing past it could swap or be killed on a small machine)
+    let max_new = if !loaded_ids.is_empty() && loaded_ids.len() + prompt.len() + max_new > max_ctx {
+        if loaded_ids.len() + prompt.len() >= max_ctx {
+            eprintln!("error: the loaded conversation ({} tokens) and the prompt ({}) do not fit in --max-context {}", loaded_ids.len(), prompt.len(), max_ctx);
+            std::process::exit(1);
+        }
+        let room = max_ctx - loaded_ids.len() - prompt.len();
+        eprintln!("note: generating at most {room} tokens to stay within --max-context {max_ctx} (the loaded conversation has {} tokens)", loaded_ids.len());
+        room
+    } else {
+        max_new
+    };
+
     let mut dump = arg(&args, "--dump-logits").map(|f| std::fs::File::create(f).expect("cannot create logits file"));
-    let mut ids = prompt.clone();
+    let mut ids = loaded_ids.clone();
+    ids.extend_from_slice(&prompt);
+    let base_pos = loaded_ids.len();
     let out = std::io::stdout();
     let mut out = out.lock();
     let print_tok = |out: &mut std::io::StdoutLock, t: u32| {
@@ -442,8 +534,19 @@ fn main() {
     // unless every step's logits are being dumped for verification)
     let t0 = Instant::now();
     let mut logits = Vec::new();
-    for chunk in prompt.chunks(prefill_batch) {
-        let out = m.forward_batch(chunk, dump.is_some()).expect("forward failed");
+    // --snapshot-before-last (a test aid) saves the DeltaNet snapshot just before the last prompt token, as the server does
+    let snap_split = flag("--snapshot-before-last") && m.has_recurrent() && prompt.len() > 1;
+    let body_end = if snap_split { prompt.len() - 1 } else { prompt.len() };
+    let mut parts: Vec<&[u32]> = prompt[..body_end].chunks(prefill_batch).collect();
+    if snap_split {
+        parts.push(&prompt[body_end..]);
+    }
+    for chunk in parts {
+        if snap_split && m.pos == base_pos + body_end {
+            m.save_snapshot();
+        }
+        // the heat guard is checked between layers too: one chunk can take minutes to read
+        let out = m.forward_batch_with(chunk, dump.is_some(), &mut || guard.check()).expect("forward failed");
         if let Some(f) = dump.as_mut() {
             for lg in &out {
                 let b: Vec<u8> = lg.iter().flat_map(|v| v.to_le_bytes()).collect();
@@ -453,6 +556,7 @@ fn main() {
         logits = out.into_iter().last().unwrap();
         guard.check();
     }
+    let _ = m.flush_dump();
     let t_prefill = t0.elapsed().as_secs_f64();
     let s_pre = snapshot(&m);
     let bytes_pre = store.stats.bytes_read.load(std::sync::atomic::Ordering::Relaxed);
@@ -481,6 +585,17 @@ fn main() {
     }
     let t_decode = t1.elapsed().as_secs_f64();
     let _ = writeln!(out);
+    if let Some(f) = arg(&args, "--save-state") {
+        // the last sampled token was never read by the model, so the state covers ids[..pos]
+        let meta = statefile::Meta { fingerprint: state_fp, pos: m.pos, snap_pos: m.snapshot_pos(), ids: ids[..m.pos].to_vec(), answers: Vec::new() };
+        match statefile::save(std::path::Path::new(&f), &meta, &m) {
+            Ok(bytes) => eprintln!("saved state: {} tokens, {:.1} MB to {f}", m.pos, bytes as f64 / 1e6),
+            Err(e) => {
+                eprintln!("error: --save-state {f}: {e}");
+                std::process::exit(1);
+            }
+        }
+    }
     if let Some(f) = arg(&args, "--out-ids") {
         let s: Vec<String> = ids.iter().map(|v| v.to_string()).collect();
         std::fs::write(f, s.join(",")).unwrap();

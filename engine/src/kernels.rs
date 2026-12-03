@@ -13,9 +13,15 @@ static USE_AVX2: AtomicBool = AtomicBool::new(false);
 /// Prefers AVX2 (256-bit, every hot loop does one 32-byte QK block per instruction
 /// instead of SSE's two 16-byte halves) and falls back to SSE, then scalar.
 pub fn init() -> &'static str {
+    // MOE_SIMD=sse|scalar forces a slower kernel path. It exists so the SSE kernels (the
+    // ones an Intel N5105 runs) can be tested on a CPU that also has AVX2.
+    let forced = std::env::var("MOE_SIMD").unwrap_or_default().to_ascii_lowercase();
     #[cfg(target_arch = "x86_64")]
     {
-        if is_x86_feature_detected!("avx2") {
+        if forced == "scalar" {
+            return "scalar (forced by MOE_SIMD)";
+        }
+        if forced != "sse" && is_x86_feature_detected!("avx2") {
             USE_AVX2.store(true, Ordering::Relaxed);
             return "AVX2";
         }

@@ -1,0 +1,10 @@
+Paired perplexity comparison 'gptq': base qwen3.6-35b-a3b-d4-q8shared.moe against new qwen3.6-35b-a3b-fast-gptq.moe, 4,095 tokens per text, AVX2 kernels, Mon Nov 30 09:13:25 AM UTC 2026
+
+== first text
+A perplexity 3.1690   B perplexity 3.0334   over 4095 tokens
+B vs A: perplexity -4.28% (95% interval -6.50% to -2.14%)  ->  B is better
+
+== second text
+A perplexity 3.3288   B perplexity 3.3091   over 4095 tokens
+B vs A: perplexity -0.59% (95% interval -2.12% to +0.94%)  ->  no clear difference
+done Mon Nov 30 10:04:41 AM UTC 2026

@@ -1,0 +1,3 @@
+real Qwen3.6 expert matrix (512, 2048)
+absmax  8 ms per matrix -> experts of the whole model (30720 matrices): 4 min on one core
+search  39 ms per matrix -> experts of the whole model (30720 matrices): 20 min on one core

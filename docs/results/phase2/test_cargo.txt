@@ -1,0 +1,4 @@
+test statestore::tests::answers_log_survives_a_cut_tail_and_rewrites_when_huge ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

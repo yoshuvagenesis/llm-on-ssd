@@ -1,0 +1,20 @@
+# Portainer: Stacks > Add stack > Web editor > paste this > Deploy the stack.
+# Change PACK_SERVER to the address of the machine that has the packs (a temporary web server on port 8000).
+services:
+  runner:
+    image: moe-n5105-test:latest
+    container_name: moe-n5105-test
+    restart: "no"
+    mem_limit: 7g          # the same limit as the earlier N5105 results (docker --memory 7g --memory-swap 7g)
+    memswap_limit: 7g
+    environment:
+      PACK_SERVER: "http://YOUR-MACHINE-IP:8000"
+      BENCH_TOKENS: "512"
+      NEW_TOKENS: "128"
+      RAM_GB: "7"
+    volumes:
+      - packs:/data        # a named volume: the 42 GB of packs live here, and only here
+
+volumes:
+  packs:
+    name: moe-n5105-packs

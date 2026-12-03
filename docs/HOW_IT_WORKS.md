@@ -32,7 +32,7 @@ RAM cap. The embedding table stays on the SSD; one row (4 KB) is read per token.
 
 ## 3. RAM: one hard cap
 
-`--ram-gb` (default 7) covers everything the engine allocates:
+`--ram-gb` (default: the machine's free memory minus 0.8 GB, at most 7; set it yourself to choose) covers everything the engine allocates:
 
 ```
 attention + routers + output head   (0.7–1.4 GB, always in RAM)
@@ -179,3 +179,23 @@ Of its 40 layers, 30 are DeltaNet and 10 are full attention.
   Hugging Face layout and follows the transformers implementation; `engine/tools/ref_pack.py`
   reads the converted pack with the engine's exact rounding. With rounding off, the two
   agree to float32 precision; with rounding on, the engine matches `ref_pack.py`.
+
+## 13. Saved conversations (`--state-dir`)
+
+The chat API is stateless: every request carries the whole conversation, and the engine keeps ONE conversation in memory (its KV cache and, for Qwen3.6, the
+DeltaNet layers' running state). A request for a different conversation used to mean reading that conversation through the model again: about 2 minutes per
+500 tokens on the N5105. With `--state-dir`, the conversation that is left is written to a file and the one that is continued is loaded from its file.
+
+- **What is saved:** exactly the numbers that decide every future logit: the tokens read, the KV cache of the attention layers, the DeltaNet matrices and conv
+  history, and the DeltaNet snapshot used to answer the same message again. About 150 MB for a Qwen3.6 conversation of 1,600 tokens (the DeltaNet state alone is
+  2 x 66 MB and does not grow with the conversation; the KV cache adds about 20 KB per token).
+- **Exact, not approximate:** a loaded conversation gives the very same logits (byte for byte) as one that never left memory. `tools/test_state.py` checks this on tiny
+  models of both architectures with different batch sizes and kernels.
+- **When:** the conversation in memory is saved when a request would throw away at least half of it (and at least 64 tokens); a saved conversation is loaded when
+  it saves more reading than the one in memory does (by at least 16 tokens), using the same rules as the in-memory one: an attention-only model can use any common prefix,
+  a DeltaNet model only its whole state or its snapshot (a recurrent state cannot be cut). Older, shorter copies of a conversation are deleted when a longer one is saved.
+- **Safety:** a file is used only if its fingerprint matches (the pack's size, header AND content, the tokenizer, the kernels and the model shape) and its checksum
+  verifies; anything else is ignored or deleted and the conversation is simply read again. A failed load leaves the model empty, never half loaded. Files are written
+  to a temporary name, flushed and renamed; mode 0600; folder 0700.
+- **Costs:** SSD writes (the engine otherwise never writes), disk space (`--state-max-gb`, default 20), and the files contain the chats. Exact tokens of recent answers
+  are kept in `answers-<fingerprint>.log` (one per model) in the same folder so a history re-renders to the tokens that were generated, also after a restart.

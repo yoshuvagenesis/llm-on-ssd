@@ -33,6 +33,8 @@ pub struct Pack {
     pub tensors: HashMap<String, TensorInfo>,
     pub experts: Vec<(u64, usize)>, // index layer * E + expert -> (offset, nbytes)
     pub vocab: (u64, usize),
+    pub file_len: u64,     // size of the pack file
+    pub header_hash: u64,  // hash of the header text (the model's settings and where everything is)
     file: File,
 }
 
@@ -86,7 +88,13 @@ impl Pack {
                 _ => {}
             }
         }
-        let mut pk = Pack { path: path.to_string(), data_start, cfg, tensors, experts: Vec::new(), vocab, file };
+        let header_hash = {
+            let mut h = crate::statefile::StreamHash::new();
+            h.update(htext.as_bytes());
+            h.finish()
+        };
+        let file_len = file.metadata()?.len();
+        let mut pk = Pack { path: path.to_string(), data_start, cfg, tensors, experts: Vec::new(), vocab, file_len, header_hash, file };
         let (l, e) = (pk.cfg_usize("num_hidden_layers")?, pk.cfg_usize("num_experts")?);
         pk.experts = vec![(0, 0); l * e];
         for (li, ei, off, n) in elist {
@@ -99,6 +107,34 @@ impl Pack {
             return Err(bad("pack is missing expert blocks".into()));
         }
         Ok(pk)
+    }
+
+    /// A hash of the pack's CONTENT, to tell packs apart that have the same shape and size (for example the same model quantized two
+    /// ways). Reads about every 16th byte of the dense weights and the first 4 KB of every expert block (a few hundred MB, under a
+    /// second on an SSD), so any pack that differs in its dense weights or in its quantized experts differs here.
+    pub fn content_hash(&self) -> u64 {
+        let mut h = crate::statefile::StreamHash::new();
+        h.update(&self.file_len.to_le_bytes());
+        let first_expert = self.experts.iter().map(|e| e.0).min().unwrap_or(0);
+        let dense_end = self.data_start + first_expert;
+        let mut buf = vec![0u8; 64 << 10];
+        let mut off = self.data_start;
+        while off < dense_end {
+            let n = buf.len().min((dense_end - off) as usize);
+            if self.file.read_exact_at(&mut buf[..n], off).is_err() {
+                break;
+            }
+            h.update(&buf[..n]);
+            off += 1 << 20;
+        }
+        for &(o, len) in &self.experts {
+            let n = len.min(4096);
+            if self.file.read_exact_at(&mut buf[..n], self.data_start + o).is_err() {
+                break;
+            }
+            h.update(&buf[..n]);
+        }
+        h.finish()
     }
 
     pub fn cfg_str(&self, k: &str) -> io::Result<&str> {

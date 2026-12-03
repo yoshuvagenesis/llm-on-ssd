@@ -1,0 +1,59 @@
+tensor                    method      fit err  held-out err  vs search  vs absmax  seconds
+L0.lqkv                   absmax       0.0308        0.0306      -7.3%      +0.0%       34
+L0.lqkv                   search       0.0334        0.0330      +0.0%      +7.8%       35
+L0.lqkv                   weighted     0.0247        0.0254     -23.1%     -17.1%       36
+L0.lqkv                   gptq         0.0088        0.0203     -38.3%     -33.5%      124
+L0.lz                     absmax       0.0309        0.0313     -12.6%      +0.0%        2
+L0.lz                     search       0.0360        0.0358      +0.0%     +14.4%        3
+L0.lz                     weighted     0.0242        0.0255     -28.9%     -18.7%        3
+L0.lz                     gptq         0.0087        0.0209     -41.7%     -33.3%        6
+L0.lout                   absmax       0.1325        0.1338      +0.9%      +0.0%        2
+L0.lout                   search       0.1316        0.1326      +0.0%      -0.9%        2
+L0.lout                   weighted     0.1066        0.1075     -18.9%     -19.6%        3
+L0.lout                   gptq         0.0173        0.0276     -79.2%     -79.4%       11
+L3.wq                     absmax       0.0248        0.0243     -11.6%      +0.0%        5
+L3.wq                     search       0.0277        0.0275      +0.0%     +13.1%        6
+L3.wq                     weighted     0.0145        0.0146     -46.9%     -39.9%        6
+L3.wq                     gptq         0.0062        0.0101     -63.2%     -58.4%       13
+L3.wk                     absmax       0.1114        0.1098      +4.0%      +0.0%        1
+L3.wk                     search       0.1063        0.1056      +0.0%      -3.8%        1
+L3.wk                     weighted     0.0741        0.0749     -29.1%     -31.8%        2
+L3.wk                     gptq         0.0304        0.0498     -52.9%     -54.7%        6
+L3.wv                     absmax       0.1332        0.1286      +1.0%      +0.0%        2
+L3.wv                     search       0.1313        0.1273      +0.0%      -1.0%        1
+L3.wv                     weighted     0.1050        0.1024     -19.6%     -20.4%        2
+L3.wv                     gptq         0.0390        0.0627     -50.8%     -51.3%        6
+L3.wo                     absmax       0.0801        0.0772      +4.0%      +0.0%        4
+L3.wo                     search       0.0769        0.0742      +0.0%      -3.8%        5
+L3.wo                     weighted     0.0663        0.0679      -8.4%     -11.9%        6
+L3.wo                     gptq         0.0207        0.0541     -27.1%     -29.9%       22
+L10.lqkv                   absmax       0.0522        0.0515      -5.3%      +0.0%        9
+L10.lqkv                   search       0.0551        0.0543      +0.0%      +5.5%       11
+L10.lqkv                   weighted     0.0420        0.0421     -22.6%     -18.3%       11
+L10.lqkv                   gptq         0.0217        0.0334     -38.6%     -35.2%       24
+L10.lz                     absmax       0.0285        0.0285     -18.1%      +0.0%        5
+L10.lz                     search       0.0349        0.0348      +0.0%     +22.1%        5
+L10.lz                     weighted     0.0214        0.0219     -37.2%     -23.2%        6
+L10.lz                     gptq         0.0115        0.0179     -48.5%     -37.1%       14
+L10.lout                   absmax       0.0928        0.0928      +0.7%      +0.0%        5
+L10.lout                   search       0.0922        0.0921      +0.0%      -0.7%        5
+L10.lout                   weighted     0.0602        0.0608     -34.0%     -34.4%        6
+L10.lout                   gptq         0.0203        0.0383     -58.5%     -58.8%       22
+L20.lqkv                   absmax       0.0531        0.0526      -2.3%      +0.0%       10
+L20.lqkv                   search       0.0542        0.0538      +0.0%      +2.4%       12
+L20.lqkv                   weighted     0.0446        0.0446     -17.2%     -15.3%       12
+L20.lqkv                   gptq         0.0264        0.0387     -28.2%     -26.5%       25
+L20.lz                     absmax       0.0370        0.0368      -8.3%      +0.0%        5
+L20.lz                     search       0.0403        0.0401      +0.0%      +9.0%        6
+L20.lz                     weighted     0.0299        0.0301     -25.0%     -18.2%        6
+L20.lz                     gptq         0.0178        0.0261     -34.9%     -29.0%       14
+L20.lout                   absmax       0.0867        0.0899      +3.1%      +0.0%        5
+L20.lout                   search       0.0848        0.0872      +0.0%      -3.0%        6
+L20.lout                   weighted     0.0783        0.0818      -6.2%      -9.0%        7
+L20.lout                   gptq         0.0390        0.0753     -13.7%     -16.3%       23
+
+held-out output error relative to the current 'search' rule (mean over tensors; below 1.00 is better):
+  absmax   0.960
+  search   1.000
+  weighted 0.756
+  gptq     0.557

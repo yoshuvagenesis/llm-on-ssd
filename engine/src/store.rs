@@ -170,6 +170,7 @@ pub struct ExpertStore {
     clock: AtomicU64, // access counter for exact least-recently-used order
     pub stats: Stats,
     pub direct: bool,
+    fuzz: Option<AtomicU64>, // MOE_FUZZ_READY: a test aid, see is_ready
 }
 
 #[cfg(target_os = "linux")]
@@ -263,6 +264,7 @@ impl ExpertStore {
             clock: AtomicU64::new(1),
             stats: Stats::default(),
             direct,
+            fuzz: std::env::var_os("MOE_FUZZ_READY").map(|_| AtomicU64::new(0x1234_5678_9ABC_DEF1)),
         });
         let files = Arc::new(files);
         for _ in 0..io_threads.max(1) {
@@ -519,9 +521,21 @@ impl ExpertStore {
         }
     }
 
-    /// True if the block is in RAM right now.
+    /// True if the block is in RAM right now. The answer can change at any moment (reader threads finish reads), so it must be
+    /// asked ONCE per block and never used as a sort key while sorting. With the environment variable MOE_FUZZ_READY set, each
+    /// answer is randomly flipped, which makes any code that relies on it staying the same fail at once (a test aid; it only
+    /// changes the order experts are computed in, never what is computed).
     pub fn is_ready(&self, key: usize) -> bool {
-        matches!(self.state.lock().unwrap().map.get(&key), Some(Entry { slot: Slot::Ready(_), .. }))
+        let r = matches!(self.state.lock().unwrap().map.get(&key), Some(Entry { slot: Slot::Ready(_), .. }));
+        match &self.fuzz {
+            Some(st) => {
+                let mut x = st.fetch_add(0x9E37_79B9_7F4A_7C15, Ordering::Relaxed);
+                x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+                x ^= x >> 31;
+                r ^ (x & 1 == 1)
+            }
+            None => r,
+        }
     }
 
     /// Bytes of the cache currently holding blocks (or being filled).

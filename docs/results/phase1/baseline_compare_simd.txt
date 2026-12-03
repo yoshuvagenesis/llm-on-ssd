@@ -1,0 +1,9 @@
+qwen3 experts q4b dense q8: AVX2 vs SSE (SSSE3+SSE4.1)
+   relative difference per step: 2e-07 1e-07 3e-07 2e-07 7e-07 3e-07 2e-07 3e-07 2e-07 3e-07 3e-07 2e-07
+qwen3 experts q4b dense q4b: AVX2 vs SSE (SSSE3+SSE4.1)
+   relative difference per step: 3e-07 2e-07 3e-07 2e-07 2e-07 2e-07 9e-08 4e-07 2e-07 5e-07 4e-07 3e-07
+qwen35 experts q4b dense q8: AVX2 vs SSE (SSSE3+SSE4.1)
+   relative difference per step: 6e-07 1e-06 7e-07 2e-07 2e-07 4e-07 1e-06 2e-02 2e-02 5e-02 5e-02 1e+00
+qwen35 experts q4b dense q4b: AVX2 vs SSE (SSSE3+SSE4.1)
+   relative difference per step: 2e-07 8e-07 2e-02 1e-02 2e-02 1e-02 2e-02 2e-02 2e-02 2e-02 2e-02 2e-02
+step-0 worst difference 5.9e-07: OK

@@ -5,7 +5,9 @@
 `llm-on-ssd` is a small inference engine that keeps a mixture-of-experts (MoE) model on
 an NVMe SSD and streams each expert into RAM only when it is needed. It is built for the
 hardware ordinary people already have: a low-power quad-core CPU without AVX2, one SSD,
-and 8 GB of RAM.
+and 8 GB of RAM. Use it to run large language models locally and offline on a NAS, mini PC or
+old laptop: a CPU-only, low-RAM alternative to llama.cpp for MoE models, written in Rust, with
+an OpenAI-compatible API, a chat page, and saved conversations that resume in seconds.
 
 Supported models: **Qwen3.6-35B-A3B** (and Qwen3.5-35B-A3B), **Qwen3-30B-A3B** and
 **Qwen3-Coder-30B-A3B**. Reference setup: Qwen3-30B-A3B (30.5B parameters, 3.3B active
@@ -40,7 +42,7 @@ in RAM from earlier tokens. The engine:
 
 - **Keeps only the small, always-used parts in RAM**: attention, routers, output head
   (0.7–1.4 GB) and the conversation's KV cache.
-- **Caches experts in a fixed RAM region** under one hard cap (`--ram-gb`, default 7).
+- **Caches experts in a fixed RAM region** under one hard cap (`--ram-gb`; by default chosen from the machine's free memory, at most 7 GB).
   It works out the cache size itself and refuses to start if the plan does not fit.
 - **Guesses the next layers' experts early** by running their routers on the current
   hidden state, and reads them from the SSD while it computes. Experts needed right now
@@ -123,7 +125,9 @@ exact benchmark, are in [docs/REPRODUCE.md](docs/REPRODUCE.md).
   Qwen3.5/3.6 is not converted). Other MoE models need converter and engine work.
 - **One answer at a time.** Requests wait in line; the page shows the place in line and
   an estimated wait. When a different conversation takes its turn, the engine reads that
-  conversation again (about 2 minutes per 500 tokens on the N5105); continuing the same
+  conversation again (about 2 minutes per 500 tokens on the N5105) unless `--state-dir` is on: then the
+  conversation that is left is saved to the SSD and loaded again in about a second
+  (see [docs/PHASE2.md](docs/PHASE2.md) for what it writes and costs). Continuing the same
   conversation reuses what is already in memory, and so does asking the same message again.
 - **Fast kernels are x86-64 SSE only.** It runs correctly on ARM, including Apple
   Silicon, but slowly.

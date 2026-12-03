@@ -1,0 +1,20 @@
+== run 1, 8-layer pack, dense q8 (heat guard off)
+heat guard: pause above CPU 0C / SSD 0C (1 CPU, 1 SSD sensors)
+prefill: 128 tokens in 3.71s (34.50 tok/s) | decode: 40 tokens in 2.52s (15.49 tok/s)
+decode time per token: attention 18 ms, experts 15 ms (of which waiting for SSD ~9 ms), routers 3.4 ms, output head 27 ms
+heat: peak CPU 83C, peak SSD 59C, paused 0.0s
+== run 1, 8-layer pack, dense q4b (heat guard off)
+heat guard: pause above CPU 0C / SSD 0C (1 CPU, 1 SSD sensors)
+prefill: 128 tokens in 2.58s (49.61 tok/s) | decode: 40 tokens in 1.47s (26.61 tok/s)
+decode time per token: attention 11 ms, experts 8 ms (of which waiting for SSD ~2 ms), routers 3.4 ms, output head 14 ms
+heat: peak CPU 92C, peak SSD 60C, paused 0.0s
+== run 2, 8-layer pack, dense q8 (heat guard off)
+heat guard: pause above CPU 0C / SSD 0C (1 CPU, 1 SSD sensors)
+prefill: 128 tokens in 3.70s (34.61 tok/s) | decode: 40 tokens in 2.54s (15.38 tok/s)
+decode time per token: attention 19 ms, experts 15 ms (of which waiting for SSD ~9 ms), routers 3.4 ms, output head 27 ms
+heat: peak CPU 85C, peak SSD 61C, paused 0.0s
+== run 2, 8-layer pack, dense q4b (heat guard off)
+heat guard: pause above CPU 0C / SSD 0C (1 CPU, 1 SSD sensors)
+prefill: 128 tokens in 2.61s (49.06 tok/s) | decode: 40 tokens in 1.43s (27.24 tok/s)
+decode time per token: attention 10 ms, experts 8 ms (of which waiting for SSD ~2 ms), routers 3.3 ms, output head 14 ms
+heat: peak CPU 93C, peak SSD 61C, paused 0.0s

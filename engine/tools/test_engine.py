@@ -2,9 +2,9 @@
 
   python test_engine.py [path/to/moe-engine]
 
-Checks that the engine's logits match the independent reference at every step,
-under different cache sizes (incl. strict mode), thread counts, prefetch settings
-and with or without O_DIRECT.
+Checks that the engine matches the independent reference (judged over several random models, see
+reference_check.py) and that cache sizes (incl. strict mode), thread counts, prefetch settings,
+mirror copies, batch sizes and O_DIRECT or buffered reads all give bit-identical results.
 """
 import os
 import shutil
@@ -20,6 +20,7 @@ import qwen35_ref  # noqa: E402  (Qwen3.5/3.6 tiny-model builder + independent H
 import selftest  # noqa: E402  (tiny-model builder)
 
 import ref_pack  # noqa: E402
+import reference_check  # noqa: E402
 
 ENGINE = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "..", "target", "release", "moe-engine")
 
@@ -55,12 +56,6 @@ def engine(pack, prompt, d, extra):
         raise SystemExit(f"engine failed: {extra}")
     stats = [ln for ln in r.stderr.splitlines() if ln.startswith(("expert blocks", "SSD:"))]
     return np.fromfile(lg, np.float32).reshape(-1, CFG["vocab_size"]), open(ids).read(), stats
-
-
-def compare(a, b):
-    n = min(len(a), len(b))
-    err = np.abs(a[:n] - b[:n]).max(1) / np.abs(b[:n]).max(1)
-    return err, (a[:n].argmax(1) == b[:n].argmax(1)).mean()
 
 
 def main():
@@ -115,19 +110,12 @@ def run_format(fmt, dense, arch="qwen3"):
         shutil.copyfile(pack, mirror)
         prompt = ",".join(str(x) for x in np.random.default_rng(5).integers(0, 512, 9))
 
-        print("1) engine vs independent reference (teacher-forced on the engine's own output)")
-        for th in ("1", "4"):
-            eng, ids, _ = engine(pack, prompt, d, ["--threads", th])
-            ref = ref_pack.Ref(pack)
-            seq = [int(x) for x in ids.split(",")]
-            R = np.stack([ref.forward(t) for t in seq[:-1]]).astype(np.float32)
-            err, same = compare(eng, R)
-            exact = int(np.argmax(err > 1e-5)) if (err > 1e-5).any() else len(err)
-            good = bool(err[0] < 1e-5 and err.max() < 5e-2 and same >= 0.9 and len(eng) == len(R))
-            ok &= good
-            print(f"   {'OK ' if good else 'FAIL'} threads {th}: {len(eng)} steps, exact (<1e-5) for the first {exact}, "
-                  f"max error {err.max():.1e}, same next token {same * 100:.0f}%")
-        print("   (after the first int8 rounding flip, small differences carry forward; see README)")
+        print("1) engine vs independent reference, judged over several random models (see reference_check.py)")
+        seeds = int(os.environ.get("TEST_SEEDS", 8 if arch == "qwen35" else 4))
+        (good, msg), _ = reference_check.check(ENGINE, arch, fmt, dense, seeds)
+        ok &= good
+        print(f"   {'OK ' if good else 'FAIL'} {msg}")
+        print("   (a tiny random model is chaotic: one int8 rounding flip changes later steps, so the check is on the median)")
 
         print("2) cache / prefetch / I/O / thread settings must give bit-identical results")
         base = None

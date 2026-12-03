@@ -1,0 +1,5 @@
+   OK  flipping answers off, 1 thread(s): exit 0, logits identical to the normal run
+   OK  flipping answers off, 4 thread(s): exit 0, logits identical to the normal run
+   OK  flipping answers on , 1 thread(s): exit 0, logits identical to the normal run
+   OK  flipping answers on , 4 thread(s): exit 0, logits identical to the normal run
+READY SORT TEST PASSED

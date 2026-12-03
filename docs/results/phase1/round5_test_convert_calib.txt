@@ -1,0 +1,10 @@
+   OK  --dump-acts does not change the logits (sequence 0)
+   OK  --dump-acts does not change the logits (sequence 1)
+   OK  --dump-acts does not change the logits (sequence 2)
+   OK  dump files have the expected size
+   OK  --reuse-experts writes the same bytes as quantizing the experts again
+   OK  weighted: changes the projections (26 tensors) and nothing else
+   OK  weighted: the engine runs the pack
+   OK  gptq: changes the projections (26 tensors) and nothing else
+   OK  gptq: the engine runs the pack
+CONVERT CALIB TEST PASSED

@@ -1,0 +1,9 @@
+   OK  qwen3 --dense-fmt q8
+   OK  qwen3 --dense-fmt q4b
+   OK  qwen3 --expert-fmt q4 --dense-fmt q8
+   OK  qwen3 --dense-fmt q4b --quant absmax
+   OK  qwen35 --dense-fmt q8
+   OK  qwen35 --dense-fmt q4b
+   OK  qwen35 --expert-fmt q4 --dense-fmt q8
+   OK  qwen35 --dense-fmt q4b --quant absmax
+CONVERT STREAM TEST PASSED

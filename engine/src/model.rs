@@ -13,7 +13,8 @@ use crate::kernels::{axpy_bf16, dot_bf16, matvec, matvec_f32, to_bf16, QAct, QTe
 use crate::pack::{Fmt, Pack};
 use crate::pool::Pool;
 use crate::store::{Block, ExpertStore};
-use std::io;
+use std::fs::File;
+use std::io::{self, BufWriter, Read, Write};
 use std::os::unix::fs::FileExt;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -172,6 +173,84 @@ pub struct Model {
     snap: Option<Snapshot>,
     guesses: Vec<Vec<usize>>, // experts guessed for each layer during the current token
     pub pos: usize,
+    /// --dump-acts: per layer, the float inputs of the attention / DeltaNet projections (for calibrating a quantizer)
+    dump: Option<Vec<(BufWriter<File>, BufWriter<File>)>>,
+}
+
+/// An error for a NaN or infinity found in the hidden state: the answer would be garbage, and sorting NaNs used to abort the whole
+/// process. The caller (server, converter tools) turns this into an error for that one request.
+fn non_finite(layer: usize, pos: usize, what: &str) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, format!("a non-finite number appeared at layer {layer}, token position {pos} ({what})"))
+}
+
+fn dump_f32(w: &mut BufWriter<File>, v: &[f32]) -> io::Result<()> {
+    let bytes: Vec<u8> = v.iter().flat_map(|x| x.to_le_bytes()).collect();
+    w.write_all(&bytes)
+}
+
+fn write_u16s(w: &mut impl Write, v: &[u16]) -> io::Result<()> {
+    w.write_all(&(v.len() as u64).to_le_bytes())?;
+    let mut buf: Vec<u8> = Vec::with_capacity(1 << 20);
+    for c in v.chunks(1 << 19) {
+        buf.clear();
+        for x in c {
+            buf.extend_from_slice(&x.to_le_bytes());
+        }
+        w.write_all(&buf)?;
+    }
+    Ok(())
+}
+
+fn write_f32s(w: &mut impl Write, v: &[f32]) -> io::Result<()> {
+    w.write_all(&(v.len() as u64).to_le_bytes())?;
+    let mut buf: Vec<u8> = Vec::with_capacity(1 << 20);
+    for c in v.chunks(1 << 18) {
+        buf.clear();
+        for x in c {
+            buf.extend_from_slice(&x.to_le_bytes());
+        }
+        w.write_all(&buf)?;
+    }
+    Ok(())
+}
+
+fn read_len(r: &mut impl Read, expect: usize) -> io::Result<()> {
+    let mut b = [0u8; 8];
+    r.read_exact(&mut b)?;
+    if u64::from_le_bytes(b) != expect as u64 {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "state array has the wrong length"));
+    }
+    Ok(())
+}
+
+fn read_u16s(r: &mut impl Read, expect: usize) -> io::Result<Vec<u16>> {
+    read_len(r, expect)?;
+    let mut out: Vec<u16> = Vec::with_capacity(expect);
+    let mut buf = vec![0u8; 1 << 20];
+    let mut left = expect * 2;
+    while left > 0 {
+        let n = left.min(buf.len());
+        r.read_exact(&mut buf[..n])?;
+        out.extend(buf[..n].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])));
+        left -= n;
+    }
+    Ok(out)
+}
+
+/// Read `dst.len()` floats straight into `dst` (no second copy of the array).
+fn read_f32s_into(r: &mut impl Read, dst: &mut [f32]) -> io::Result<()> {
+    read_len(r, dst.len())?;
+    let mut buf = vec![0u8; 1 << 20];
+    let mut i = 0;
+    while i < dst.len() {
+        let n = ((dst.len() - i) * 4).min(buf.len());
+        r.read_exact(&mut buf[..n])?;
+        for c in buf[..n].chunks_exact(4) {
+            dst[i] = f32::from_le_bytes([c[0], c[1], c[2], c[3]]);
+            i += 1;
+        }
+    }
+    Ok(())
 }
 
 fn f32s(b: &[u8]) -> Vec<f32> {
@@ -272,7 +351,8 @@ fn softplus(x: f32) -> f32 {
 
 fn topk(v: &[f32], k: usize) -> Vec<usize> {
     let mut idx: Vec<usize> = (0..v.len()).collect();
-    idx.sort_by(|&a, &b| v[b].partial_cmp(&v[a]).unwrap_or(std::cmp::Ordering::Equal).then(a.cmp(&b)));
+    // total_cmp is a true total order (NaNs sort consistently); partial_cmp with a fallback is not, and the sort panics on that
+    idx.sort_by(|&a, &b| v[b].total_cmp(&v[a]).then(a.cmp(&b)));
     idx.truncate(k);
     idx
 }
@@ -391,6 +471,7 @@ impl Model {
             snap: None,
             guesses: vec![Vec::new(); nl],
             pos: 0,
+            dump: None,
         })
     }
 
@@ -452,6 +533,121 @@ impl Model {
         })
     }
 
+    /// Write, for every layer and every token processed from now on, the float32 inputs of that layer's dense
+    /// projections to `dir`: `L<n>.xn.f32` (the normalized input of q/k/v or the DeltaNet in-projections, hidden
+    /// values per token) and `L<n>.o.f32` (the input of the output projection, heads x head size values per token).
+    /// Nothing about the computation changes. Used to measure how much a weight quantizer hurts real activations.
+    pub fn enable_dump(&mut self, dir: &str) -> io::Result<()> {
+        std::fs::create_dir_all(dir)?;
+        let mut v = Vec::with_capacity(self.cfg.layers);
+        for l in 0..self.cfg.layers {
+            v.push((
+                BufWriter::new(File::create(format!("{dir}/L{l}.xn.f32"))?),
+                BufWriter::new(File::create(format!("{dir}/L{l}.o.f32"))?),
+            ));
+        }
+        self.dump = Some(v);
+        Ok(())
+    }
+
+    pub fn flush_dump(&mut self) -> io::Result<()> {
+        if let Some(d) = self.dump.as_mut() {
+            for (a, b) in d.iter_mut() {
+                a.flush()?;
+                b.flush()?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Position of the saved DeltaNet snapshot, if there is one.
+    pub fn snapshot_pos(&self) -> Option<usize> {
+        self.snap.as_ref().map(|s| s.pos)
+    }
+
+    /// Back to an empty conversation: position 0, zero DeltaNet state, no snapshot.
+    ///
+    /// Everything is cleared here on purpose and never through `truncate`: `truncate(0)` at position 0 has nothing to cut,
+    /// so it would leave a half-written (or NaN) DeltaNet state behind after a failed read or a damaged state file.
+    pub fn reset(&mut self) {
+        self.state.iter_mut().for_each(|s| s.iter_mut().for_each(|v| *v = 0.0));
+        for l in 0..self.cfg.layers {
+            self.kcache[l].clear();
+            self.vcache[l].clear();
+            self.guesses[l].clear();
+        }
+        self.snap = None;
+        self.pos = 0;
+    }
+
+    /// Write the numbers that decide every future logit: the KV cache of the attention layers, the running state of the
+    /// DeltaNet layers (matrix and conv history) and the DeltaNet snapshot. (Position and snapshot position travel in the
+    /// state file's header.) Streams in 1 MB pieces; nothing is copied as a whole.
+    pub fn write_state(&self, w: &mut impl Write) -> io::Result<()> {
+        for l in 0..self.cfg.layers {
+            if self.cfg.attn[l] {
+                write_u16s(w, &self.kcache[l])?;
+                write_u16s(w, &self.vcache[l])?;
+            } else {
+                write_f32s(w, &self.state[l])?;
+            }
+        }
+        if let Some(sn) = &self.snap {
+            for l in 0..self.cfg.layers {
+                if !self.cfg.attn[l] {
+                    write_f32s(w, &sn.state[l])?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Replace the whole state with one written by `write_state` for `pos` tokens (and a snapshot at `snap_pos`). The
+    /// previous conversation is dropped first and the arrays are read straight into place, so memory use does not double.
+    /// On an error the state is reset to an empty conversation.
+    pub fn read_state(&mut self, r: &mut impl Read, pos: usize, snap_pos: Option<usize>) -> io::Result<()> {
+        let res = self.read_state_inner(r, pos, snap_pos);
+        if res.is_err() {
+            self.reset(); // never leave a half-written state to a caller that forgets to
+        }
+        res
+    }
+
+    fn read_state_inner(&mut self, r: &mut impl Read, pos: usize, snap_pos: Option<usize>) -> io::Result<()> {
+        let bad = |m: &str| io::Error::new(io::ErrorKind::InvalidData, m.to_string());
+        if !self.has_recurrent() && snap_pos.is_some() {
+            return Err(bad("a snapshot in a model without DeltaNet layers"));
+        }
+        if snap_pos.is_some_and(|p| p > pos) {
+            return Err(bad("snapshot is past the saved position"));
+        }
+        self.reset();
+        let row = self.cfg.kv_heads * self.cfg.head_dim;
+        for l in 0..self.cfg.layers {
+            if self.cfg.attn[l] {
+                self.kcache[l] = read_u16s(r, pos * row)?;
+                self.vcache[l] = read_u16s(r, pos * row)?;
+            } else {
+                read_f32s_into(r, &mut self.state[l])?;
+            }
+        }
+        if let Some(sp) = snap_pos {
+            let mut st: Vec<Vec<f32>> = vec![Vec::new(); self.cfg.layers];
+            for l in 0..self.cfg.layers {
+                if !self.cfg.attn[l] {
+                    st[l] = vec![0f32; self.cfg.lin.state_len()];
+                    read_f32s_into(r, &mut st[l])?;
+                }
+            }
+            self.snap = Some(Snapshot { pos: sp, state: st });
+        }
+        self.pos = pos;
+        for g in self.guesses.iter_mut() {
+            g.clear();
+        }
+        Ok(())
+    }
+
     /// True if some layers keep a running state (DeltaNet) instead of a KV cache.
     pub fn has_recurrent(&self) -> bool {
         self.cfg.attn.iter().any(|a| !a)
@@ -490,8 +686,10 @@ impl Model {
                     }
                 }
                 _ => {
-                    n = 0;
-                    self.state.iter_mut().for_each(|s| s.iter_mut().for_each(|v| *v = 0.0));
+                    // back to the start: the old snapshot belongs to a conversation that is gone, and must not be
+                    // restored later next to the KV rows of a different one
+                    self.reset();
+                    return 0;
                 }
             }
         }
@@ -532,6 +730,19 @@ impl Model {
     /// in single-token decoding (same kernels, same order), so results are bit-identical.
     /// Returns logits for the last token, or for every token if `all_logits`.
     pub fn forward_batch(&mut self, toks: &[u32], all_logits: bool) -> io::Result<Vec<Vec<f32>>> {
+        self.forward_batch_with(toks, all_logits, &mut || {})
+    }
+
+    /// Like `forward_batch`, and calls `between_layers` before each layer starts (before the
+    /// layer's timing begins, so a pause inside it is not counted as compute). Reading a
+    /// long prompt takes minutes on a small CPU, so the heat guard hooks in here instead of
+    /// waiting for the end of the batch. The hook must not change the result.
+    pub fn forward_batch_with(
+        &mut self,
+        toks: &[u32],
+        all_logits: bool,
+        between_layers: &mut dyn FnMut(),
+    ) -> io::Result<Vec<Vec<f32>>> {
         let c = &self.cfg;
         let (hdim, nh, nkv, hd, nl) = (c.hidden, c.heads, c.kv_heads, c.head_dim, c.layers);
         let (eps, theta, kk, ff, ne) = (c.eps, c.theta, c.topk, c.ffn, c.experts);
@@ -562,6 +773,7 @@ impl Model {
         let mut last_routes: Vec<(usize, Vec<usize>)> = Vec::new(); // (layer, experts of the last tokens)
 
         for l in 0..nl {
+            between_layers();
             self.store.tick();
             let t0 = Instant::now();
             let ly = &self.layers[l];
@@ -573,6 +785,9 @@ impl Model {
                     let h = &mut hs[b];
                     let (rc, rs) = (&ropes[b].0, &ropes[b].1);
                     rmsnorm(h, &ly.ln1, eps, &mut xn);
+                    if let Some(d) = self.dump.as_mut() {
+                        dump_f32(&mut d[l].0, &xn)?;
+                    }
                     xa.set(&xn);
                     pool.chunks(&mut qkv, 16, |r0, out| matvec_stacked(&stacked, &xa, r0, out));
                     let (q, kv) = qkv.split_at_mut(nh * qw);
@@ -624,6 +839,9 @@ impl Model {
                             }
                         }
                     }
+                    if let Some(d) = self.dump.as_mut() {
+                        dump_f32(&mut d[l].1, &att)?;
+                    }
                     atq.set(&att);
                     pool.chunks(&mut o, 16, |r0, out| matvec(&wo, &atq, r0, out));
                     for i in 0..hdim {
@@ -651,6 +869,9 @@ impl Model {
                 for b in 0..bt {
                     let h = &mut hs[b];
                     rmsnorm(h, &ly.ln1, eps, &mut xn);
+                    if let Some(d) = self.dump.as_mut() {
+                        dump_f32(&mut d[l].0, &xn)?;
+                    }
                     xa.set(&xn);
                     pool.chunks(&mut proj, 16, |r0, out| matvec_stacked(&stacked, &xa, r0, out));
                     matvec_f32(&li.ba, hdim, &xn, &mut ba);
@@ -718,11 +939,19 @@ impl Model {
                             }
                         });
                     }
+                    if let Some(d) = self.dump.as_mut() {
+                        dump_f32(&mut d[l].1, &o_all)?;
+                    }
                     oq.set(&o_all);
                     pool.chunks(&mut o, 16, |r0, out| matvec(&outw, &oq, r0, out));
                     for i in 0..hdim {
                         h[i] += o[i];
                     }
+                }
+            }
+            for b in 0..bt {
+                if !hs[b].iter().all(|v| v.is_finite()) {
+                    return Err(non_finite(l, pos0 + b, if self.cfg.attn[l] { "after the attention layer" } else { "after the DeltaNet layer" }));
                 }
             }
             let t1 = Instant::now();
@@ -821,7 +1050,12 @@ impl Model {
 
             // ---- experts: blocks already in RAM first, then in arrival order; each expert
             // is computed for all of its tokens as soon as its block is there
-            order.sort_by_key(|&e| !self.store.is_ready(l * ne + e));
+            // Readiness is read ONCE per expert, before sorting. Sorting with a key that asks the cache (which the reader threads change
+            // while the sort runs) is an inconsistent order, and the sort aborts the process when it notices (it did, on long prompts).
+            let not_ready: Vec<(bool, usize)> = order.iter().map(|&e| (!self.store.is_ready(l * ne + e), e)).collect();
+            let mut not_ready = not_ready;
+            not_ready.sort_by_key(|&(nr, _)| nr); // stable: ready experts first, the rest in order of first use
+            order = not_ready.into_iter().map(|(_, e)| e).collect();
             let compute_ns = AtomicU64::new(0);
             {
                 let obase: Vec<usize> = outs.iter_mut().map(|v| v.as_mut_ptr() as usize).collect();
@@ -862,6 +1096,11 @@ impl Model {
                     for i in 0..hdim {
                         h[i] += g * y[i];
                     }
+                }
+            }
+            for b in 0..bt {
+                if !hs[b].iter().all(|v| v.is_finite()) {
+                    return Err(non_finite(l, pos0 + b, "after the experts and the shared expert"));
                 }
             }
             // ---- refine the guess for the next layer from the newer hidden state: add what

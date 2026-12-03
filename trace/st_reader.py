@@ -70,6 +70,25 @@ class SafeTensors:
         arr, dt = self.raw(name)
         return self.to_f32(arr, dt)
 
+    def shape(self, name):
+        return self.meta[name][2]
+
+    def part_raw(self, name, i0, i1):
+        """Slices [i0:i1] along the first axis, read straight from the file (the rest of the
+        tensor is not loaded): (array with original bits, dtype string)."""
+        path, dt, shape, off, nbytes = self.meta[name]
+        row = nbytes // shape[0]
+        f = self._file(path)
+        f.seek(off + i0 * row)
+        buf = f.read((i1 - i0) * row)
+        dtype = {"F32": np.float32, "F16": np.float16, "BF16": np.uint16}[dt]
+        return np.frombuffer(buf, dtype=dtype).reshape((i1 - i0,) + tuple(shape[1:])), dt
+
+    def part(self, name, i0, i1):
+        """Like part_raw, converted to float32."""
+        arr, dt = self.part_raw(name, i0, i1)
+        return self.to_f32(arr, dt)
+
     def rows(self, name, idx):
         """Gather rows (e.g. embedding lookup) without converting the whole matrix."""
         arr, dt = self.raw(name)

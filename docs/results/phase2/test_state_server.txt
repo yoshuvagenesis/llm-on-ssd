@@ -1,0 +1,49 @@
+===== Qwen3-MoE
+   OK  first request: nothing to restore, and the answer equals the reference
+   OK  second conversation: the answer equals the reference
+   OK  switching to B saves A (one state on disk)
+   OK  saved files are private (0600), folder 0700
+   OK  going back to A loads the saved state
+   OK  ...and reads only the new message
+   OK  ...and the answer is identical to the one from a server that never left the conversation
+   OK  going back to B loads B (saved when A came back)
+   OK  ...with the identical answer
+   OK  statistics count the saves and loads
+   OK  the same message again after switching away is answered from the saved state (reads one token)
+   OK  ...and gives the same answer as the first time
+   OK  after a restart a saved conversation is loaded
+   OK  ...with the identical answer
+   OK  a server for another model finds none of the saved conversations and loads nothing
+   OK  ...and leaves the first model's files alone
+   OK  ...so the first model can still load its own conversation afterwards
+   OK  a damaged state file is refused and the conversation is read again
+   OK  ...and the bad file is removed
+   OK  a tiny size limit keeps only the newest state
+   OK  ...and the answer (read again, with the exact earlier tokens) still equals the reference
+   OK  an unusable state folder does not stop the server
+   OK  without --state-dir nothing is saved
+===== Qwen3.5/3.6-MoE (DeltaNet)
+   OK  first request: nothing to restore, and the answer equals the reference
+   OK  second conversation: the answer equals the reference
+   OK  switching to B saves A (one state on disk)
+   OK  saved files are private (0600), folder 0700
+   OK  going back to A loads the saved state
+   OK  ...and reads only the new message
+   OK  ...and the answer is identical to the one from a server that never left the conversation
+   OK  going back to B loads B (saved when A came back)
+   OK  ...with the identical answer
+   OK  statistics count the saves and loads
+   OK  the same message again after switching away is answered from the saved state (reads one token)
+   OK  ...and gives the same answer as the first time
+   OK  after a restart a saved conversation is loaded
+   OK  ...with the identical answer
+   OK  a server for another model finds none of the saved conversations and loads nothing
+   OK  ...and leaves the first model's files alone
+   OK  ...so the first model can still load its own conversation afterwards
+   OK  a damaged state file is refused and the conversation is read again
+   OK  ...and the bad file is removed
+   OK  a tiny size limit keeps only the newest state
+   OK  ...and the answer (read again, with the exact earlier tokens) still equals the reference
+   OK  an unusable state folder does not stop the server
+   OK  without --state-dir nothing is saved
+STATE SERVER TEST PASSED

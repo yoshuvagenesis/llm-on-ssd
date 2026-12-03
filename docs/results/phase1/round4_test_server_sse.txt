@@ -1,0 +1,61 @@
+===== Qwen3-MoE
+1) page, models, stats
+   OK  page is served
+   OK  /v1/models
+   OK  /api/stats
+2) answers
+   OK  non-streaming answer
+   OK  greedy answer equals terminal mode
+   OK  streaming equals non-streaming
+   OK  stream sends reading progress
+   OK  stream ends with usage
+3) conversation reuse
+   OK  second message reuses the conversation
+   OK  reused conversation gives the same answer as reading it again
+4) queue, stop
+   OK  8 parallel requests all finish
+   OK  later requests see their place in line
+   OK  server keeps working after a stopped answer
+5) long conversation, thinking
+   OK  old messages are dropped when the context is full
+   OK  thinking mode answers
+   OK  empty request is refused
+   OK  stats count answers
+6) perplexity check
+   OK  perplexity matches a separate calculation from the logits
+7) password
+   OK  refused without the password
+   OK  accepted with the password
+   OK  page loads without the password (it asks for it)
+===== Qwen3.5/3.6-MoE (DeltaNet)
+1) page, models, stats
+   OK  page is served
+   OK  /v1/models
+   OK  /api/stats
+2) answers
+   OK  non-streaming answer
+   OK  greedy answer equals terminal mode
+   OK  streaming equals non-streaming
+   OK  stream sends reading progress
+   OK  stream ends with usage
+3) conversation reuse
+   OK  second message reuses the conversation
+   OK  reused conversation gives the same answer as reading it again
+   OK  same message again resumes from the snapshot (reads 1 token)
+4) queue, stop
+   OK  8 parallel requests all finish
+   OK  later requests see their place in line
+   OK  server keeps working after a stopped answer
+5) long conversation, thinking
+   OK  old messages are dropped when the context is full
+   OK  thinking mode answers
+   OK  message text is trimmed like Qwen3.5's template
+   OK  empty request is refused
+   OK  stats count answers
+6) perplexity check
+   OK  perplexity matches a separate calculation from the logits
+7) password
+   OK  refused without the password
+   OK  accepted with the password
+   OK  page loads without the password (it asks for it)
+SERVER TEST PASSED

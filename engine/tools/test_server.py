@@ -216,18 +216,22 @@ def run(arch):
 
             print("4) queue, stop")
             results = {}
+            n_par = 8
+            start = threading.Barrier(n_par)  # all requests arrive at the same moment: a tiny model
+            #                                   answers in milliseconds, so a staggered start never queues
 
             def worker(k):
+                start.wait()
                 results[k] = s.stream([{"role": "user", "content": f"Question number {k}"}], max_tokens=300)
 
-            ths = [threading.Thread(target=worker, args=(k,)) for k in range(3)]
+            ths = [threading.Thread(target=worker, args=(k,)) for k in range(n_par)]
             for t in ths:
                 t.start()
-                time.sleep(0.05)
+            time.sleep(0.05)
             st_busy = json.loads(s.req("GET", "/api/stats")[1])
             for t in ths:
                 t.join()
-            check("three parallel requests all finish", len(results) == 3 and all(v[2] for v in results.values()))
+            check(f"{n_par} parallel requests all finish", len(results) == n_par and all(v[2] for v in results.values()))
             check("later requests see their place in line",
                   any(any(c.startswith(": queue") for c in v[1]) for v in results.values()) or st_busy["waiting"] > 0)
             part, _, _ = s.stream([{"role": "user", "content": "Tell me a long story"}], stop_after=1, max_tokens=24)

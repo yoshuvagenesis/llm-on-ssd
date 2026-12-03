@@ -1,0 +1,18 @@
+== run 1, 8-layer pack, dense q8
+prefill: 128 tokens in 4.76s (26.88 tok/s) | decode: 40 tokens in 2.53s (15.41 tok/s)
+decode time per token: attention 19 ms, experts 15 ms (of which waiting for SSD ~9 ms), routers 3.4 ms, output head 27 ms
+== run 1, 8-layer pack, dense q4b
+prefill: 128 tokens in 3.66s (34.94 tok/s) | decode: 40 tokens in 2.50s (15.58 tok/s)
+decode time per token: attention 11 ms, experts 8 ms (of which waiting for SSD ~2 ms), routers 3.3 ms, output head 14 ms
+== run 2, 8-layer pack, dense q8
+prefill: 128 tokens in 3.71s (34.48 tok/s) | decode: 40 tokens in 2.53s (15.41 tok/s)
+decode time per token: attention 19 ms, experts 15 ms (of which waiting for SSD ~9 ms), routers 3.4 ms, output head 27 ms
+== run 2, 8-layer pack, dense q4b
+prefill: 128 tokens in 3.66s (34.94 tok/s) | decode: 40 tokens in 3.60s (10.83 tok/s)
+decode time per token: attention 11 ms, experts 8 ms (of which waiting for SSD ~2 ms), routers 3.4 ms, output head 14 ms
+== run 3, 8-layer pack, dense q8
+prefill: 128 tokens in 4.73s (27.04 tok/s) | decode: 40 tokens in 2.53s (15.43 tok/s)
+decode time per token: attention 19 ms, experts 15 ms (of which waiting for SSD ~9 ms), routers 3.4 ms, output head 27 ms
+== run 3, 8-layer pack, dense q4b
+prefill: 128 tokens in 3.66s (34.98 tok/s) | decode: 40 tokens in 3.67s (10.62 tok/s)
+decode time per token: attention 11 ms, experts 8 ms (of which waiting for SSD ~2 ms), routers 3.3 ms, output head 14 ms

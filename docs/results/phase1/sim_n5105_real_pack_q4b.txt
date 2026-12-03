@@ -1,0 +1,8 @@
+== real Qwen3.6-35B-A3B pack (search, 4-bit dense), 4 E-cores, SSE, heat guard off, real 128-token text prompt
+RAM (cap 2.0 GB): dense weights 1.18 + expert cache 0.27 (with huge pages) + conversation memory for 1024 tokens 0.15 + other 0.40 = 2.00 GB | expert block 1.77 MB | SSD reads: direct (no OS cache)
+heat guard: pause above CPU 0C / SSD 0C (1 CPU, 1 SSD sensors)
+prefill: 128 tokens in 15.72s (8.14 tok/s) | decode: 32 tokens in 9.83s (3.15 tok/s)
+decode per token: SSD read 669 MB (2.11 GB/s over the decode time)
+decode time per token: attention 77 ms, experts 198 ms (of which waiting for SSD ~146 ms), routers 23.5 ms, output head 16 ms
+expert blocks used: 15757 | from cache 0.0% | guessed, arrived in time 61.2% | still being read when needed 38.8% | not predicted at all 36.8%
+heat: peak CPU 90C, peak SSD 67C, paused 0.0s

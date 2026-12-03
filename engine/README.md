@@ -1,10 +1,22 @@
-# moe-engine v0.7: storage-first MoE inference
+# moe-engine v0.9.1: storage-first MoE inference
 
 Runs Qwen3-MoE models (reference: Qwen3-30B-A3B) with the experts streamed from the
 SSD. RAM holds only the attention weights, routers and output head (~1.4 GB), the KV
 cache, and an LRU cache of experts. All of it stays under one hard cap, `--ram-gb`
-(default 7): the expert cache gets what is left after the rest is reserved, and the
+(default: automatic, at most 7 GB): the expert cache gets what is left after the rest is reserved, and the
 engine refuses to start if the plan does not fit.
+
+## New in v0.9.1
+
+See [../V0.9.1/CHANGELOG.md](../V0.9.1/CHANGELOG.md): saved conversations (`--state-dir`, 207 s to 3.9 s when coming back to a chat),
+a GPTQ 4-bit "fast" pack (+43% generation on a simulated N5105), a fix for the crash in the expert cache's sort, and a round of
+correctness fixes. Not yet measured on a real N5105.
+
+## New in v0.8
+
+See [../V0.8/CHANGELOG.md](../V0.8/CHANGELOG.md) (no-thinking models, AVX2 kernels) and [../docs/PHASE1.md](../docs/PHASE1.md)
+(presence-penalty fix, heat guard while reading a prompt, automatic RAM cap, a better 4-bit scale rule in the converter,
+converter that needs little RAM, a redesigned engine test).
 
 ## New in v0.7: Qwen3.6-35B-A3B
 
@@ -55,7 +67,7 @@ engine refuses to start if the plan does not fit.
 
 ## New in v0.5
 
-- `--ram-gb G` hard cap (default 7). It reserves the KV cache for `--max-context N`
+- `--ram-gb G` hard cap (default 7 in v0.5-v0.7; automatic since v0.8: the machine's free memory or the container's limit minus 0.8 GB, at most 7). It reserves the KV cache for `--max-context N`
   (default 4096 tokens, ~98 KB per token for Qwen3-30B-A3B) and ~0.3 GB for buffers.
   Generation stops at the context limit; a prompt longer than it is refused.
   `--cache-gb` still sets the expert cache directly, but it is checked against the cap.
@@ -161,14 +173,23 @@ pass `--pack` instead.
 
 ## Options
 
-`--ram-gb G` (default 7, hard cap) · `--max-context N` (4096) · `--cache-gb G` (default: what
+`--ram-gb G` (hard cap; default automatic, at most 7) · `--max-context N` (4096) · `--cache-gb G` (default: what
 the cap leaves; 0 = strict) · `--refine` · `--threads N` · `--io-threads N` (4) ·
 `--max-guess-reads N` (io-threads - 1) · `--lookahead N` (2) · `--prefetch-width N` (8, 0 = off) ·
 `--prefetch-width2 N` (4) · `--mirror path1,path2` · `--max-new N` · `--buffered` ·
 `--dump-logits f` / `--out-ids f` (verification) · `--quiet` ·
 `--bench-kernels [--threads N]` (time the expert kernels alone, no model needed)
 
-Converter: `--expert-fmt q4b|q4` (default q4b) · `--dense-fmt q8|q4b` (default q8; q4b makes
+Saved conversations: `--state-dir DIR` (off by default) saves the conversation in memory to DIR when the server moves to another one, and loads it
+again when it is continued, instead of reading it through the model again (about 2 minutes per 500 tokens on an N5105; about a second with a saved state).
+It WRITES to the SSD (about 150 MB for a Qwen3.6 conversation of 1,600 tokens) and the files contain the chats (private, mode 0600). `--state-max-gb G`
+(default 20) limits the folder; the least recently used go first. `--save-state f` / `--load-state f` do the same for one conversation in `--prompt` mode.
+
+Environment: `MOE_SIMD=sse` (or `scalar`) forces the slower kernel path, to test the SSE kernels
+that an N5105 runs on a CPU that also has AVX2.
+
+Converter: `--quant search|absmax` (default search: about 4% less weight error on real weights,
+never worse per block, conversion takes longer) · `--expert-fmt q4b|q4` (default q4b) · `--dense-fmt q8|q4b` (default q8; q4b makes
 attention and the output head half the size and faster, measured ~+2.7% perplexity).
 
 ## Not done yet (planned, in rough order)

@@ -1,0 +1,5 @@
+fast pack with GPTQ attention/DeltaNet projections (fast-gptq), same simulated-N5105 setup as the other pack runs (4 E-cores, SSE, SSD 890 MB/s, RAM cap 4.5 GB, 512-token prompt, 128 new tokens), Mon Nov 30 10:05:46 AM UTC 2026
+RAM (cap 4.5 GB): dense weights 1.25 + expert cache 2.38 (with huge pages) + conversation memory for 16384 tokens 0.47 + other 0.40 = 4.50 GB | expert block 1.77 MB | SSD reads: direct (no OS cache)
+prefill: 512 tokens in 73.75s (6.94 tok/s) | decode: 128 tokens in 32.61s (3.89 tok/s)
+decode time per token: attention 81 ms, experts 135 ms (of which waiting for SSD ~78 ms), routers 22.8 ms, output head 16 ms
+expert blocks used: 48075 | from cache 60.9% | guessed, arrived in time 32.9% | still being read when needed 6.2% | not predicted at all 7.9%

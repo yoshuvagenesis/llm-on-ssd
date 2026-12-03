@@ -1,0 +1,32 @@
+== simd=sse qwen35 dense q8
+quant search  worst error per seed: 1e-02 3e-06 4e-02 6e-02 3e-02 7e-02 2e-02 8e-02
+              steps exact (<1e-5) before the first flip: 10 9 3 10 3 6 2 3 | median 4
+              weight scale 0.15; seeds over test_engine's 5e-2 limit: 3/8 | median error 3.1e-02 | mean same-next-token 99%
+== simd=sse qwen35 dense q4b
+quant search  worst error per seed: 1e-01 2e-02 3e-02 2e-01 3e-02 4e-02 5e-02 4e-02
+              steps exact (<1e-5) before the first flip: 5 19 0 6 5 1 6 12 | median 6
+              weight scale 0.15; seeds over test_engine's 5e-2 limit: 2/8 | median error 4.0e-02 | mean same-next-token 94%
+== simd=sse qwen3 dense q8
+quant search  worst error per seed: 4e-07 8e-07 5e-07 4e-07 9e-07 2e-02 2e-06 1e-02
+              steps exact (<1e-5) before the first flip: 20 20 20 20 20 10 20 5 | median 20
+              weight scale 0.15; seeds over test_engine's 5e-2 limit: 0/8 | median error 8.2e-07 | mean same-next-token 99%
+== simd=sse qwen3 dense q4b
+quant search  worst error per seed: 7e-07 1e-01 8e-07 9e-07 5e-07 8e-07 1e-02 7e-02
+              steps exact (<1e-5) before the first flip: 20 5 20 20 20 20 13 7 | median 20
+              weight scale 0.15; seeds over test_engine's 5e-2 limit: 2/8 | median error 8.7e-07 | mean same-next-token 99%
+== simd=avx2 qwen35 dense q8
+quant search  worst error per seed: 4e-02 4e-06 1e-02 2e-02 2e-01 2e-06 2e-02 8e-02
+              steps exact (<1e-5) before the first flip: 10 9 3 10 0 20 2 3 | median 6
+              weight scale 0.15; seeds over test_engine's 5e-2 limit: 2/8 | median error 2.1e-02 | mean same-next-token 98%
+== simd=avx2 qwen35 dense q4b
+quant search  worst error per seed: 3e-02 4e-02 3e-02 7e-03 2e-02 3e-02 6e-02 3e-05
+              steps exact (<1e-5) before the first flip: 11 14 0 8 11 1 0 13 | median 10
+              weight scale 0.15; seeds over test_engine's 5e-2 limit: 1/8 | median error 3.3e-02 | mean same-next-token 98%
+== simd=avx2 qwen3 dense q8
+quant search  worst error per seed: 4e-07 2e-02 6e-07 6e-07 3e-03 4e-02 1e-02 3e-03
+              steps exact (<1e-5) before the first flip: 20 9 20 20 14 1 13 19 | median 16
+              weight scale 0.15; seeds over test_engine's 5e-2 limit: 0/8 | median error 2.7e-03 | mean same-next-token 100%
+== simd=avx2 qwen3 dense q4b
+quant search  worst error per seed: 2e-02 1e-01 1e-06 4e-07 6e-07 1e-06 1e-02 4e-06
+              steps exact (<1e-5) before the first flip: 5 2 20 20 20 20 13 20 | median 20
+              weight scale 0.15; seeds over test_engine's 5e-2 limit: 1/8 | median error 2.6e-06 | mean same-next-token 98%

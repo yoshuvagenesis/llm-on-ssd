@@ -1,0 +1,5 @@
+gaussian                           (768, 2048)  rmse absmax 0.08595  search 0.08235  (4.2% less error)  time 31 -> 119 ms
+laplace (heavier tails)            (768, 2048)  rmse absmax 0.15086  search 0.14541  (3.6% less error)  time 29 -> 117 ms
+student-t, 4 dof (heavy tails)     (768, 2048)  rmse absmax 0.16331  search 0.15768  (3.4% less error)  time 28 -> 126 ms
+
+projected for the experts of Qwen3.6-35B-A3B (30720 matrices of this size): absmax 15 min, search 62 min (one core)

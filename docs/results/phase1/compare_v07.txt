@@ -1,0 +1,25 @@
+v0.7 against the current work, Mon Nov 30 12:50:29 PM UTC 2026
+
+== A: v0.7 engine, v0.7-way pack (8-bit dense)
+RAM (cap 4.5 GB): dense weights 2.26 + expert cache 1.37 (with huge pages) + conversation memory for 16384 tokens 0.47 + other 0.40 = 4.50 GB | expert block 1.77 MB | SSD reads: direct (no OS cache)
+prefill: 512 tokens in 79.46s (6.44 tok/s) | decode: 128 tokens in 45.84s (2.77 tok/s)
+decode time per token: attention 107 ms, experts 205 ms (of which waiting for SSD ~157 ms), routers 20.2 ms, output head 27 ms
+
+== B: current engine, the same pack
+RAM (cap 4.5 GB): dense weights 2.26 + expert cache 1.37 (with huge pages) + conversation memory for 16384 tokens 0.47 + other 0.40 = 4.50 GB | expert block 1.77 MB | SSD reads: direct (no OS cache)
+prefill: 512 tokens in 83.62s (6.12 tok/s) | decode: 128 tokens in 45.86s (2.77 tok/s)
+decode time per token: attention 109 ms, experts 203 ms (of which waiting for SSD ~154 ms), routers 20.4 ms, output head 27 ms
+
+== C: current engine, release fast pack
+RAM (cap 4.5 GB): dense weights 1.25 + expert cache 2.38 (with huge pages) + conversation memory for 16384 tokens 0.47 + other 0.40 = 4.50 GB | expert block 1.77 MB | SSD reads: direct (no OS cache)
+prefill: 512 tokens in 69.20s (7.40 tok/s) | decode: 128 tokens in 32.02s (3.97 tok/s)
+decode time per token: attention 76 ms, experts 137 ms (of which waiting for SSD ~84 ms), routers 22.1 ms, output head 16 ms
+v0.7-way pack, first text: perplexity 3.153 over 4095 tokens of /Applications/LLM on SSD/trace/corpus.txt (950 s)
+
+== paired: v0.7-way pack (A) against release fast pack (B), first text
+A perplexity 3.1530   B perplexity 3.0334   over 4095 tokens
+B vs A: perplexity -3.79% (95% interval -5.28% to -2.08%)  ->  B is better
+== paired: v0.7-way pack (A) against release fast pack (B), second text
+
+Second text for the v0.7-way pack was re-run by hand (the batch run produced no result: a third unexplained silent failure of a long run, always inside a
+script that pipes the engine's output; re-runs with the output in a file succeeded): v0.7-way pack, second text: perplexity 3.257 (940 s)
