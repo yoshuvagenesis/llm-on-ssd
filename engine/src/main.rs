@@ -47,6 +47,9 @@
 //!   --dump-logits f        write every step's logits (f32) to f   (for verification)
 //!   --dump-acts DIR        write the float inputs of every layer's dense projections to DIR (calibration data
 //!                          for a weight quantizer; see tools/quant_proxy.py). Does not change the output
+//!   --gpu                  use an NVIDIA GPU (CUDA) for the arithmetic of reading a prompt; off by default, falls back to the CPU
+//!   --gpu-min-tokens N     smallest batch of tokens sent to the GPU (default 16)   --gpu-mb N  video memory for resident weights
+//!   --dump-routing f       write which experts every token was routed to (for studying cache policies; see model.rs)
 //!   --save-state f         after the answer, save the conversation's state (what the model has read and its memory of it) to f
 //!   --truncate-to N        (test aid) with --load-state: go back to the first N tokens of the loaded conversation
 //!   --load-state f         start from a state saved with --save-state instead of an empty conversation (the prompt is appended)
@@ -54,6 +57,7 @@
 //!   --out-ids f            write prompt + generated ids to f
 //!   --quiet                only print the generated text
 
+mod gpu;
 mod json;
 mod kernels;
 mod model;
@@ -143,6 +147,17 @@ fn bench_kernels(threads: usize) {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if args.iter().any(|a| a == "--gpu-selftest") {
+        // the GPU kernels against the scalar CPU kernel (must agree exactly), with timing on a prompt-reading sized product
+        for (r, c, t) in [(96usize, 256usize, 5usize), (2048, 2048, 512)] {
+            if let Err(e) = gpu::selftest(r, c, t, true) {
+                eprintln!("GPU self-test failed: {e}");
+                std::process::exit(1);
+            }
+        }
+        eprintln!("GPU self-test passed");
+        return;
+    }
     if args.iter().any(|a| a == "--bench-kernels") {
         let t = arg(&args, "--threads").and_then(|v| v.parse().ok()).unwrap_or(1);
         bench_kernels(t);
@@ -366,6 +381,20 @@ fn main() {
             eprintln!("error loading model: {e}");
             std::process::exit(1)
         });
+    if flag("--gpu") {
+        let min_tokens: usize = get("--gpu-min-tokens", "16").parse().expect("bad --gpu-min-tokens");
+        let budget = arg(&args, "--gpu-mb").map(|v| v.parse().expect("bad --gpu-mb"));
+        match m.enable_gpu(min_tokens, budget) {
+            Ok(d) => eprintln!("GPU: {d}"),
+            Err(e) => eprintln!("note: --gpu: {e}; running on the CPU only"),
+        }
+    }
+    if let Some(f) = arg(&args, "--dump-routing") {
+        m.enable_routing(&f).unwrap_or_else(|e| {
+            eprintln!("error: --dump-routing {f}: {e}");
+            std::process::exit(1)
+        });
+    }
     if let Some(dir) = arg(&args, "--dump-acts") {
         m.enable_dump(&dir).unwrap_or_else(|e| {
             eprintln!("error: --dump-acts {dir}: {e}");
@@ -407,10 +436,11 @@ fn main() {
             c.experts, c.topk, c.hidden, c.vocab, simd, threads, io_threads
         );
         eprintln!(
-            "RAM (cap {:.1} GB): dense weights {:.2} + expert cache {:.2} ({} huge pages) + conversation memory for {} tokens {:.2} + other {:.2} = {:.2} GB | expert block {:.2} MB | SSD reads: {}",
+            "RAM (cap {:.1} GB): dense weights {:.2} + expert cache {:.2} ({} blocks, {} huge pages) + conversation memory for {} tokens {:.2} + other {:.2} = {:.2} GB | expert block {:.2} MB | SSD reads: {}",
             ram_gb,
             m.dense_bytes as f64 / 1e9,
             store.cache_bytes() as f64 / 1e9,
+            store.slots(),
             if store.huge_pages() { "with" } else { "without" },
             max_ctx,
             kv as f64 / 1e9,
@@ -557,6 +587,10 @@ fn main() {
         guard.check();
     }
     let _ = m.flush_dump();
+    m.flush_routing();
+    if let Some(g) = &m.gpu {
+        eprintln!("{}", g.summary());
+    }
     let t_prefill = t0.elapsed().as_secs_f64();
     let s_pre = snapshot(&m);
     let bytes_pre = store.stats.bytes_read.load(std::sync::atomic::Ordering::Relaxed);

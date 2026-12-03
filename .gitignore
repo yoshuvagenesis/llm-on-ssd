@@ -8,6 +8,7 @@ __pycache__/
 *.safetensors
 *.gguf
 *.bin
+!docs/results/phase2/*.bin
 *.npz
 *.npy
 

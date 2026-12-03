@@ -509,6 +509,7 @@ fn run_job(e: &mut Engine, sp: &Special, ctx: &mut Ctx, job: &Job, sh: &Shared) 
     }
     let common = e.m.truncate(common);
     ctx.ids.truncate(common);
+    e.m.route_mark(common);
     let total = prompt.len() - common;
     {
         let mut st = sh.status.lock().unwrap();
@@ -671,6 +672,7 @@ fn run_job(e: &mut Engine, sp: &Special, ctx: &mut Ctx, job: &Job, sh: &Shared) 
         }
         ctx.answers.push_front((content_text.clone(), a));
         ctx.answers.truncate(MAX_ANSWERS);
+        e.m.flush_routing();
     }
     let gen_n = gen_ids.len();
     let gen_tok_s = gen_n as f64 / t_gen.elapsed().as_secs_f64().max(1e-9);

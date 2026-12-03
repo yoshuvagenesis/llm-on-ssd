@@ -9,6 +9,7 @@
 //! in RAM. Expert weights come from the ExpertStore (SSD + LRU cache + prefetch).
 //! Embedding rows are read from the SSD per token.
 
+use crate::gpu::GpuState;
 use crate::kernels::{axpy_bf16, dot_bf16, matvec, matvec_f32, to_bf16, QAct, QTensor, Scales, QK};
 use crate::pack::{Fmt, Pack};
 use crate::pool::Pool;
@@ -154,6 +155,16 @@ pub struct Timing {
     pub stall: f64, // wall-clock time waiting for expert blocks
 }
 
+/// The experts every token was routed to, for offline study of cache policies (`--dump-routing FILE`). Nothing about the
+/// computation changes. File: the magic "MOEROUTE1\n", then u32 layers, experts, topk (little endian), then records:
+///   0x10 u32 tokens u32 position     a forward call starts (tokens = 1 while generating, more while reading a prompt)
+///   0x11 u8 layer, tokens x topk u16 the experts each token of the call was routed to in that layer
+///   0x12 u32 request u32 kept        a server request starts; `kept` = tokens of the conversation memory it reuses
+struct RoutingLog {
+    w: BufWriter<File>,
+    requests: u32,
+}
+
 pub struct Model {
     pub cfg: Config,
     layers: Vec<Layer>,
@@ -175,6 +186,9 @@ pub struct Model {
     pub pos: usize,
     /// --dump-acts: per layer, the float inputs of the attention / DeltaNet projections (for calibrating a quantizer)
     dump: Option<Vec<(BufWriter<File>, BufWriter<File>)>>,
+    routing: Option<RoutingLog>,
+    /// optional NVIDIA GPU for reading prompts (`--gpu`); None = CPU only
+    pub gpu: Option<GpuState>,
 }
 
 /// An error for a NaN or infinity found in the hidden state: the answer would be garbage, and sorting NaNs used to abort the whole
@@ -472,6 +486,8 @@ impl Model {
             guesses: vec![Vec::new(); nl],
             pos: 0,
             dump: None,
+            routing: None,
+            gpu: None,
         })
     }
 
@@ -548,6 +564,42 @@ impl Model {
         }
         self.dump = Some(v);
         Ok(())
+    }
+
+    /// Use an NVIDIA GPU for the arithmetic of prompt reading (see gpu.rs). Err says why not; the CPU path is then unchanged.
+    pub fn enable_gpu(&mut self, min_tokens: usize, budget_mb: Option<usize>) -> Result<String, String> {
+        let g = GpuState::new(min_tokens, budget_mb)?;
+        let d = g.describe();
+        self.gpu = Some(g);
+        Ok(d)
+    }
+
+    /// Record every token's routed experts to `path` (see `RoutingLog`).
+    pub fn enable_routing(&mut self, path: &str) -> io::Result<()> {
+        let mut w = BufWriter::new(File::create(path)?);
+        w.write_all(b"MOEROUTE1\n")?;
+        for v in [self.cfg.layers, self.cfg.experts, self.cfg.topk] {
+            w.write_all(&(v as u32).to_le_bytes())?;
+        }
+        self.routing = Some(RoutingLog { w, requests: 0 });
+        Ok(())
+    }
+
+    /// A server request starts and reuses `kept` tokens of the conversation memory (no-op without `--dump-routing`).
+    pub fn route_mark(&mut self, kept: usize) {
+        if let Some(r) = self.routing.as_mut() {
+            r.requests += 1;
+            let _ = r.w.write_all(&[0x12]);
+            let _ = r.w.write_all(&r.requests.to_le_bytes());
+            let _ = r.w.write_all(&(kept as u32).to_le_bytes());
+            let _ = r.w.flush();
+        }
+    }
+
+    pub fn flush_routing(&mut self) {
+        if let Some(r) = self.routing.as_mut() {
+            let _ = r.w.flush();
+        }
     }
 
     pub fn flush_dump(&mut self) -> io::Result<()> {
@@ -755,6 +807,11 @@ impl Model {
         let scale = 1.0 / (hd as f32).sqrt();
 
         let mut hs: Vec<Vec<f32>> = toks.iter().map(|&t| self.embed(t)).collect::<io::Result<_>>()?;
+        if let Some(r) = self.routing.as_mut() {
+            let _ = r.w.write_all(&[0x10]);
+            let _ = r.w.write_all(&(bt as u32).to_le_bytes());
+            let _ = r.w.write_all(&(pos0 as u32).to_le_bytes());
+        }
         let rot = self.cfg.rot;
         let ropes: Vec<(Vec<f32>, Vec<f32>)> = (0..bt).map(|b| rope_table(pos0 + b, rot, theta)).collect();
         let gated = self.cfg.qwen35; // Qwen3.5: q projection is [query, gate] per head
@@ -780,16 +837,49 @@ impl Model {
             if let Some(at) = &ly.attn {
                 let wo = at.wo.view();
                 let stacked = [at.wq.view(), at.wk.view(), at.wv.view()];
+                // With the GPU, the projections of all tokens are done at once (they only need this layer's input states), and the
+                // output projection after the loop; the loop keeps the part that has to go token by token.
+                let gpu_l = bt > 1 && self.dump.is_none() && self.gpu.as_ref().is_some_and(|g| g.active_for(bt));
+                let mut pre: Option<Vec<Vec<f32>>> = None;
+                let mut atqs: Vec<QAct> = Vec::new();
+                if gpu_l {
+                    let xas: Vec<QAct> = hs
+                        .iter()
+                        .map(|h| {
+                            rmsnorm(h, &ly.ln1, eps, &mut xn);
+                            let mut a = QAct::new(hdim);
+                            a.set(&xn);
+                            a
+                        })
+                        .collect();
+                    let refs: Vec<&QAct> = xas.iter().collect();
+                    let g = self.gpu.as_mut().unwrap();
+                    let parts: Vec<Option<Vec<f32>>> = stacked.iter().map(|w| g.dense(w, &refs)).collect();
+                    if parts.iter().all(|p| p.is_some()) {
+                        let parts: Vec<Vec<f32>> = parts.into_iter().map(|p| p.unwrap()).collect();
+                        pre = Some(
+                            (0..bt)
+                                .map(|b| stacked.iter().zip(&parts).flat_map(|(w, p)| p[b * w.rows..(b + 1) * w.rows].iter().copied()).collect())
+                                .collect(),
+                        );
+                    } else {
+                        g.note_fallback();
+                    }
+                }
                 // ---- attention, token by token (each token sees the ones before it)
                 for b in 0..bt {
                     let h = &mut hs[b];
                     let (rc, rs) = (&ropes[b].0, &ropes[b].1);
-                    rmsnorm(h, &ly.ln1, eps, &mut xn);
-                    if let Some(d) = self.dump.as_mut() {
-                        dump_f32(&mut d[l].0, &xn)?;
+                    if let Some(p) = &pre {
+                        qkv.copy_from_slice(&p[b]);
+                    } else {
+                        rmsnorm(h, &ly.ln1, eps, &mut xn);
+                        if let Some(d) = self.dump.as_mut() {
+                            dump_f32(&mut d[l].0, &xn)?;
+                        }
+                        xa.set(&xn);
+                        pool.chunks(&mut qkv, 16, |r0, out| matvec_stacked(&stacked, &xa, r0, out));
                     }
-                    xa.set(&xn);
-                    pool.chunks(&mut qkv, 16, |r0, out| matvec_stacked(&stacked, &xa, r0, out));
                     let (q, kv) = qkv.split_at_mut(nh * qw);
                     let (k, v) = kv.split_at_mut(kvd);
                     for hh in 0..nh {
@@ -843,9 +933,31 @@ impl Model {
                         dump_f32(&mut d[l].1, &att)?;
                     }
                     atq.set(&att);
+                    if gpu_l {
+                        let mut a = QAct::new(nh * hd);
+                        a.q.copy_from_slice(&atq.q);
+                        a.s.copy_from_slice(&atq.s);
+                        atqs.push(a);
+                        continue; // the output projection is done for all tokens after the loop
+                    }
                     pool.chunks(&mut o, 16, |r0, out| matvec(&wo, &atq, r0, out));
                     for i in 0..hdim {
                         h[i] += o[i];
+                    }
+                }
+                if gpu_l {
+                    let refs: Vec<&QAct> = atqs.iter().collect();
+                    let y = self.gpu.as_mut().unwrap().dense(&wo, &refs);
+                    for b in 0..bt {
+                        match &y {
+                            Some(y) => hs[b].iter_mut().zip(&y[b * hdim..(b + 1) * hdim]).for_each(|(h, v)| *h += v),
+                            None => {
+                                pool.chunks(&mut o, 16, |r0, out| matvec(&wo, &atqs[b], r0, out));
+                                for i in 0..hdim {
+                                    hs[b][i] += o[i];
+                                }
+                            }
+                        }
                     }
                 }
             } else {
@@ -866,14 +978,46 @@ impl Model {
                 let mut decay = vec![0f32; hv];
                 let (smat, hist) = self.state[l].split_at_mut(hv * dk * dv);
                 let qscale = 1.0 / (dk as f32).sqrt();
+                let gpu_l = bt > 1 && self.dump.is_none() && self.gpu.as_ref().is_some_and(|g| g.active_for(bt));
+                let mut pre: Option<Vec<Vec<f32>>> = None;
+                let mut xnb: Vec<Vec<f32>> = Vec::new();
+                let mut oqs: Vec<QAct> = Vec::new();
+                if gpu_l {
+                    let mut xas: Vec<QAct> = Vec::with_capacity(bt);
+                    for h in hs.iter() {
+                        rmsnorm(h, &ly.ln1, eps, &mut xn);
+                        let mut a = QAct::new(hdim);
+                        a.set(&xn);
+                        xas.push(a);
+                        xnb.push(xn.clone());
+                    }
+                    let refs: Vec<&QAct> = xas.iter().collect();
+                    let g = self.gpu.as_mut().unwrap();
+                    let parts: Vec<Option<Vec<f32>>> = stacked.iter().map(|w| g.dense(w, &refs)).collect();
+                    if parts.iter().all(|p| p.is_some()) {
+                        let parts: Vec<Vec<f32>> = parts.into_iter().map(|p| p.unwrap()).collect();
+                        pre = Some(
+                            (0..bt)
+                                .map(|b| stacked.iter().zip(&parts).flat_map(|(w, p)| p[b * w.rows..(b + 1) * w.rows].iter().copied()).collect())
+                                .collect(),
+                        );
+                    } else {
+                        g.note_fallback();
+                    }
+                }
                 for b in 0..bt {
                     let h = &mut hs[b];
-                    rmsnorm(h, &ly.ln1, eps, &mut xn);
-                    if let Some(d) = self.dump.as_mut() {
-                        dump_f32(&mut d[l].0, &xn)?;
+                    if let Some(p) = &pre {
+                        proj.copy_from_slice(&p[b]);
+                        xn.copy_from_slice(&xnb[b]);
+                    } else {
+                        rmsnorm(h, &ly.ln1, eps, &mut xn);
+                        if let Some(d) = self.dump.as_mut() {
+                            dump_f32(&mut d[l].0, &xn)?;
+                        }
+                        xa.set(&xn);
+                        pool.chunks(&mut proj, 16, |r0, out| matvec_stacked(&stacked, &xa, r0, out));
                     }
-                    xa.set(&xn);
-                    pool.chunks(&mut proj, 16, |r0, out| matvec_stacked(&stacked, &xa, r0, out));
                     matvec_f32(&li.ba, hdim, &xn, &mut ba);
                     // causal depthwise conv over the last `kc` inputs (oldest first), then silu
                     let x = &proj[..cd];
@@ -943,9 +1087,31 @@ impl Model {
                         dump_f32(&mut d[l].1, &o_all)?;
                     }
                     oq.set(&o_all);
+                    if gpu_l {
+                        let mut a = QAct::new(vd);
+                        a.q.copy_from_slice(&oq.q);
+                        a.s.copy_from_slice(&oq.s);
+                        oqs.push(a);
+                        continue; // the output projection is done for all tokens after the loop
+                    }
                     pool.chunks(&mut o, 16, |r0, out| matvec(&outw, &oq, r0, out));
                     for i in 0..hdim {
                         h[i] += o[i];
+                    }
+                }
+                if gpu_l {
+                    let refs: Vec<&QAct> = oqs.iter().collect();
+                    let y = self.gpu.as_mut().unwrap().dense(&outw, &refs);
+                    for b in 0..bt {
+                        match &y {
+                            Some(y) => hs[b].iter_mut().zip(&y[b * hdim..(b + 1) * hdim]).for_each(|(h, v)| *h += v),
+                            None => {
+                                pool.chunks(&mut o, 16, |r0, out| matvec(&outw, &oqs[b], r0, out));
+                                for i in 0..hdim {
+                                    hs[b][i] += o[i];
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -984,6 +1150,14 @@ impl Model {
                 }
                 xq[b].set(&rx[b * (1 + la)]);
                 routes.push((idx, w));
+            }
+            if let Some(r) = self.routing.as_mut() {
+                let _ = r.w.write_all(&[0x11, l as u8]);
+                for (idx, _) in routes.iter() {
+                    for &e in idx {
+                        let _ = r.w.write_all(&(e as u16).to_le_bytes());
+                    }
+                }
             }
             if bt > 1 {
                 let mut es: Vec<usize> = routes[bt.saturating_sub(8)..].iter().flat_map(|(i, _)| i.iter().copied()).collect();
@@ -1034,7 +1208,46 @@ impl Model {
                 let mut gu_out = vec![0f32; 2 * fs];
                 let mut hm = vec![0f32; fs];
                 let mut hq = QAct::new(fs);
+                // on the GPU: gate and up for all tokens, silu on the CPU (as always), then down for all tokens
+                let gpu_s = bt > 1 && self.dump.is_none() && self.gpu.as_ref().is_some_and(|g| g.active_for(bt));
+                let mut sh_done = false;
+                if gpu_s {
+                    let g = self.gpu.as_mut().unwrap();
+                    let refs: Vec<&QAct> = xq.iter().collect();
+                    let (yg, yu) = (g.dense(&sh.g.view(), &refs), g.dense(&sh.u.view(), &refs));
+                    let yd = match (&yg, &yu) {
+                        (Some(yg), Some(yu)) => {
+                            let hqs: Vec<QAct> = (0..bt)
+                                .map(|b| {
+                                    for i in 0..fs {
+                                        hm[i] = silu(yg[b * fs + i]) * yu[b * fs + i];
+                                    }
+                                    let mut a = QAct::new(fs);
+                                    a.set(&hm);
+                                    a
+                                })
+                                .collect();
+                            let hr: Vec<&QAct> = hqs.iter().collect();
+                            g.dense(&dn, &hr)
+                        }
+                        _ => None,
+                    };
+                    match yd {
+                        Some(yd) => {
+                            sh_done = true;
+                            for b in 0..bt {
+                                let mut gl = [0f32; 1];
+                                matvec_f32(&sh.gate, hdim, &rx[b * (1 + la)], &mut gl);
+                                sh_out.push((sigmoid(gl[0]), yd[b * hdim..(b + 1) * hdim].to_vec()));
+                            }
+                        }
+                        None => g.note_fallback(),
+                    }
+                }
                 for b in 0..bt {
+                    if sh_done {
+                        break; // done on the GPU
+                    }
                     pool.chunks(&mut gu_out, 16, |r0, out| matvec_stacked(&gu, &xq[b], r0, out));
                     for i in 0..fs {
                         hm[i] = silu(gu_out[i]) * gu_out[fs + i];
@@ -1057,7 +1270,57 @@ impl Model {
             not_ready.sort_by_key(|&(nr, _)| nr); // stable: ready experts first, the rest in order of first use
             order = not_ready.into_iter().map(|(_, e)| e).collect();
             let compute_ns = AtomicU64::new(0);
-            {
+            let gpu_e = bt > 1 && self.dump.is_none() && self.gpu.as_ref().is_some_and(|g| g.active_for(bt));
+            if gpu_e {
+                // routed experts on the GPU, one after the other in order of arrival from the SSD: the block is copied to the card, the
+                // gate and up products run for all its tokens, silu and the re-quantization on the CPU (as always), then the down product
+                let tg = Instant::now();
+                let g = self.gpu.as_mut().unwrap();
+                for &e in &order {
+                    let blk = self.store.get(l * ne + e);
+                    let [wg, wu, wd] = expert_views(&blk, hdim, ff, bf16);
+                    let toks = &users[e];
+                    let acts: Vec<&QAct> = toks.iter().map(|&(b, _)| &xq[b]).collect();
+                    let done = (|| -> Option<()> {
+                        if !g.load_expert(&wg, &wu, &wd) {
+                            return None;
+                        }
+                        let yg = g.expert_product(0, &acts)?;
+                        let yu = g.expert_product(1, &acts)?;
+                        let mut gv = vec![0f32; ff];
+                        let hqs: Vec<QAct> = (0..toks.len())
+                            .map(|t| {
+                                for i in 0..ff {
+                                    gv[i] = silu(yg[t * ff + i]) * yu[t * ff + i];
+                                }
+                                let mut a = QAct::new(ff);
+                                a.set(&gv);
+                                a
+                            })
+                            .collect();
+                        let hr: Vec<&QAct> = hqs.iter().collect();
+                        let yd = g.expert_product(2, &hr)?;
+                        for (t, &(b, j)) in toks.iter().enumerate() {
+                            outs[b * kk + j].copy_from_slice(&yd[t * hdim..(t + 1) * hdim]);
+                        }
+                        Some(())
+                    })();
+                    if done.is_none() {
+                        g.note_fallback();
+                        let (mut gv, mut uv, mut hq) = (vec![0f32; ff], vec![0f32; ff], QAct::new(ff));
+                        for &(b, j) in toks.iter() {
+                            matvec(&wg, &xq[b], 0, &mut gv);
+                            matvec(&wu, &xq[b], 0, &mut uv);
+                            for i in 0..ff {
+                                gv[i] = silu(gv[i]) * uv[i];
+                            }
+                            hq.set(&gv);
+                            matvec(&wd, &hq, 0, &mut outs[b * kk + j]);
+                        }
+                    }
+                }
+                compute_ns.fetch_add(tg.elapsed().as_nanos() as u64 * pool.threads.min(order.len().max(1)) as u64, Ordering::Relaxed);
+            } else {
                 let obase: Vec<usize> = outs.iter_mut().map(|v| v.as_mut_ptr() as usize).collect();
                 let (store, users, xq, order) = (&self.store, &users, &xq, &order);
                 let cns = &compute_ns;

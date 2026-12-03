@@ -73,7 +73,7 @@ a reference implementation, judged by the median of several random models and pr
 `mutation_check.py`), `scripts/test_n5105_run.sh`, and Rust unit tests for the state files and the RAM plan.
 `MOE_SIMD=sse` forces the SSE kernels so the N5105 path can be tested on a CPU with AVX2.
 
-## Not done (see the Phase plan in [../docs/PHASE2.md](../docs/PHASE2.md))
+## Not done in v0.9.1 (later work: [../V0.9.2/CHANGELOG.md](../V0.9.2/CHANGELOG.md); see the Phase plan in [../docs/PHASE2.md](../docs/PHASE2.md))
 
 Batched prompt reading (about +25%), output-head candidate pruning, fusing the DeltaNet passes, a smarter expert cache, Windows
 support, and a measurement on a real N5105.

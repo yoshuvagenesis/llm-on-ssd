@@ -97,4 +97,4 @@ are solid either way.
   can't reduce SSD reads if it can't even hold as much as RAM already does. Revisit only if
   the SSD-latency bottleneck itself is addressed first (faster drive, deeper cache).
 
-Later work (GPTQ packs, saved conversations, fixes) is recorded in [../V0.9.1/CHANGELOG.md](../V0.9.1/CHANGELOG.md).
+Later work (GPTQ packs, saved conversations, fixes) is recorded in [../V0.9.1/CHANGELOG.md](../V0.9.1/CHANGELOG.md), and the optional GPU path and cache study in [../V0.9.2/CHANGELOG.md](../V0.9.2/CHANGELOG.md).

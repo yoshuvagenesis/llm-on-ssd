@@ -8,7 +8,7 @@ tags: [llm-on-ssd, moe, quantized, cpu, gguf-alternative]
 
 These are packs of [Qwen/Qwen3.6-35B-A3B](https://huggingface.co/Qwen/Qwen3.6-35B-A3B) for the
 [llm-on-ssd](https://github.com/yoshuvagenesis/llm-on-ssd) engine, which runs a 35B-parameter mixture-of-experts model
-from an SSD on an ordinary CPU in about 7 GB of RAM, with no GPU. **They only work with llm-on-ssd** (tested with v0.9.1),
+from an SSD on an ordinary CPU in about 7 GB of RAM, with no GPU needed (an NVIDIA GPU is optional and only speeds up reading prompts). **They only work with llm-on-ssd** (tested with v0.9.1; unchanged in v0.9.2),
 not with llama.cpp or Hugging Face transformers.
 
 This is a **converted** (quantized) version of the original model, not a fine-tune. The original model is by the Qwen team,

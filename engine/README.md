@@ -1,10 +1,14 @@
-# moe-engine v0.9.1: storage-first MoE inference
+# moe-engine v0.9.2: storage-first MoE inference
 
 Runs Qwen3-MoE models (reference: Qwen3-30B-A3B) with the experts streamed from the
 SSD. RAM holds only the attention weights, routers and output head (~1.4 GB), the KV
 cache, and an LRU cache of experts. All of it stays under one hard cap, `--ram-gb`
 (default: automatic, at most 7 GB): the expert cache gets what is left after the rest is reserved, and the
 engine refuses to start if the plan does not fit.
+
+## New in v0.9.2
+
+See [../V0.9.2/CHANGELOG.md](../V0.9.2/CHANGELOG.md). `--gpu` (optional, off by default): NVIDIA CUDA for the arithmetic of reading a prompt, about 2.3x faster prompt reading in the first measurement, falls back to the CPU by itself; `--gpu-min-tokens N` (default 16), `--gpu-mb N` (video memory for resident weights); `--gpu-selftest` checks the kernels against the CPU. See docs/PHASE2.md. Also `--dump-routing FILE` (which experts every token used; for cache studies).
 
 ## New in v0.9.1
 
@@ -196,7 +200,7 @@ attention and the output head half the size and faster, measured ~+2.7% perplexi
 
 1. Save a conversation's KV cache to the SSD, so switching between people is quick
 2. NFC text normalization in the tokenizer (only matters for decomposed Unicode input)
-3. Cache policy tuned on real routing traces (segmented LRU, per-layer budgets)
+3. ~~Cache policy tuned on real routing traces~~ measured in Phase 2: plain LRU stays (see docs/PHASE2.md); only caches below ~600 MB would gain from per-layer quotas
 4. Faster multi-threaded kernels (4 threads reach ~78% of the standalone benchmark)
 5. NEON kernels for ARM / Apple Silicon; io_uring reads
 6. More model families (other MoE architectures)

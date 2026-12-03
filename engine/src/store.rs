@@ -294,6 +294,10 @@ impl ExpertStore {
     pub fn cache_bytes(&self) -> usize {
         self.arena.nslots * self.arena.slot_len
     }
+    /// How many expert blocks the cache holds.
+    pub fn slots(&self) -> usize {
+        self.arena.nslots
+    }
     pub fn huge_pages(&self) -> bool {
         self.arena.huge
     }

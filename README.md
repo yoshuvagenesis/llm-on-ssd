@@ -1,6 +1,6 @@
 # llm-on-ssd
 
-**Run a 30B mixture-of-experts LLM from an SSD, on a cheap CPU, in 7 GB of RAM. No GPU.**
+**Run a 30B mixture-of-experts LLM from an SSD, on a cheap CPU, in 7 GB of RAM. No GPU needed.**
 
 `llm-on-ssd` is a small inference engine that keeps a mixture-of-experts (MoE) model on
 an NVMe SSD and streams each expert into RAM only when it is needed. It is built for the
@@ -129,6 +129,8 @@ exact benchmark, are in [docs/REPRODUCE.md](docs/REPRODUCE.md).
   conversation that is left is saved to the SSD and loaded again in about a second
   (see [docs/PHASE2.md](docs/PHASE2.md) for what it writes and costs). Continuing the same
   conversation reuses what is already in memory, and so does asking the same message again.
+- **An NVIDIA GPU is optional** (`--gpu`, v0.9.2): it only speeds up reading prompts (about 2.3x in the first measurement, on a laptop
+  GPU; not measured on a full real model), and generation stays on the CPU. See [V0.9.2/CHANGELOG.md](V0.9.2/CHANGELOG.md).
 - **Fast kernels are x86-64 SSE only.** It runs correctly on ARM, including Apple
   Silicon, but slowly.
 - **Context** up to `--max-context` tokens (default 4,096 for Qwen3 and 16,384 for

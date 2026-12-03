@@ -114,6 +114,11 @@ pub fn matvec(w: &QTensor, x: &QAct, r0: usize, out: &mut [f32]) {
     matvec_scalar(w, x, r0, out)
 }
 
+/// The plain reference kernel, for tests (the GPU kernel must match it bit for bit).
+pub fn matvec_scalar_for_test(w: &QTensor, x: &QAct, r0: usize, out: &mut [f32]) {
+    matvec_scalar(w, x, r0, out)
+}
+
 fn matvec_scalar(w: &QTensor, x: &QAct, r0: usize, out: &mut [f32]) {
     let nb = w.cols / QK;
     let rb = w.row_bytes();
